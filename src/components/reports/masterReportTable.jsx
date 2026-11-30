@@ -16,7 +16,7 @@ const NEED = {
   symbol: 128,
   symbolLogo: 206,
   chg5: 58,
-  addition: 112,
+  addition: 128,
   rank: 46,
   score: 44,
 };
@@ -121,6 +121,12 @@ function formatGrouped(val, { signed = false } = {}) {
   return `${parsed.negative ? '-' : '+'}${parsed.text}`;
 }
 
+function formatAddition(val) {
+  const grouped = formatGrouped(val, { signed: true });
+  if (grouped === '—') return grouped;
+  return `${grouped} L`;
+}
+
 function formatMoney(val) {
   const grouped = formatGrouped(val);
   if (grouped === '—') return '—';
@@ -158,7 +164,7 @@ function signedColor(val) {
   return num > 0 ? GREEN : RED;
 }
 
-function HeaderSort({ label, flex, align = 'right', lines = 2, sortKey, getValue, sort, onSort, style }) {
+function HeaderSort({ label, flex, align = 'right', lines = 2, sortKey, getValue, sort, onSort, style, labelStyle, accessibilityLabel }) {
   const styles = useFluidStyles(createStyles);
   const active = sort?.key === sortKey;
   const alignStyle = align === 'left' ? styles.hLeft : styles.hRight;
@@ -166,11 +172,11 @@ function HeaderSort({ label, flex, align = 'right', lines = 2, sortKey, getValue
     <Pressable
       onPress={() => onSort({ key: sortKey, getValue })}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel || label}
       style={[styles.hCell, { flex }, alignStyle, Platform.OS === 'web' ? styles.pointer : null, style]}
     >
       {align === 'right' && active ? <Text style={styles.hArrow}>{sort.dir === 'desc' ? '▾' : '▴'}</Text> : null}
-      <Text style={[styles.hLabel, align === 'right' ? styles.hLabelRight : null, active ? styles.hLabelActive : null]} numberOfLines={lines} adjustsFontSizeToFit={lines === 1} minimumFontScale={0.75}>{label}</Text>
+      <Text style={[styles.hLabel, align === 'right' ? styles.hLabelRight : null, active ? styles.hLabelActive : null, labelStyle]} numberOfLines={lines} adjustsFontSizeToFit={lines === 1} minimumFontScale={0.75}>{label}</Text>
       {align !== 'right' && active ? <Text style={styles.hArrow}>{sort.dir === 'desc' ? '▾' : '▴'}</Text> : null}
     </Pressable>
   );
@@ -184,8 +190,8 @@ export const MasterReportRow = memo(function MasterReportRow({ data, expiry }) {
 
   const changeText = formatPct(data.price_change);
   const fiveDayText = formatPct(data.price_chg_5_day) || '—';
-  const callText = formatGrouped(data.call_addition, { signed: true });
-  const putText = formatGrouped(data.put_addition, { signed: true });
+  const callText = formatAddition(data.call_addition);
+  const putText = formatAddition(data.put_addition);
 
   return (
     <>
@@ -260,7 +266,8 @@ export function MasterReportHeader({ sort, onSort }) {
       />
       <View style={[styles.addHeader, { flex: flex.addition }]}>
         <HeaderSort
-          label="CALL ADDITION"
+          label="Call Value Addⁿ"
+          accessibilityLabel="Call Value Addition"
           flex={0}
           lines={1}
           sortKey="call_addition"
@@ -268,9 +275,11 @@ export function MasterReportHeader({ sort, onSort }) {
           sort={sort}
           onSort={onSort}
           style={styles.addHeaderCell}
+          labelStyle={styles.plainLabel}
         />
         <HeaderSort
-          label="PUT ADDITION"
+          label="Put Value Addⁿ"
+          accessibilityLabel="Put Value Addition"
           flex={0}
           lines={1}
           sortKey="put_addition"
@@ -278,6 +287,7 @@ export function MasterReportHeader({ sort, onSort }) {
           sort={sort}
           onSort={onSort}
           style={styles.addHeaderCell}
+          labelStyle={styles.plainLabel}
         />
       </View>
     </>
@@ -298,6 +308,7 @@ const createStyles = (f) => ({
   hLeft: { justifyContent: 'flex-start' },
   hRight: { justifyContent: 'flex-end' },
   hLabel: { flexShrink: 1, fontSize: f(9, 11.5), lineHeight: f(12, 15), fontFamily: 'Inter_500Medium', color: '#94A3B8', letterSpacing: 0.2, textTransform: 'uppercase' },
+  plainLabel: { textTransform: 'none' },
   hLabelRight: { flex: 1, textAlign: 'right' },
   hLabelActive: { color: '#64748B' },
   hArrow: { fontSize: f(8, 11), lineHeight: f(12, 15), color: '#64748B' },
