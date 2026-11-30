@@ -11,6 +11,7 @@ import { useRegisterRefresh } from '@/context/RefreshContext';
 import { openFutureProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
 import { socketRequest } from '@/utils/socket';
+import { sortNumber } from '@/utils/sortNumber';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -95,12 +96,6 @@ function valueColor(val) {
   const num = typeof val === 'number' ? val : parseFloat(String(val).replace(/[₹,%\s]/g, ''));
   if (!Number.isFinite(num) || num === 0) return NEUTRAL;
   return num > 0 ? GREEN : RED;
-}
-
-function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
 }
 
 const StatsRow = memo(function StatsRow({ data }) {
@@ -190,8 +185,8 @@ function StatsHeader({ sort, onSort }) {
           label="CMP"
           flex={COL.cmp}
           align="right"
-          sortKey="price"
-          getValue={(row) => sortNumber(row?.price)}
+          sortKey="price_change"
+          getValue={(row) => sortNumber(row?.price_change)}
           sort={sort}
           onSort={onSort}
         />

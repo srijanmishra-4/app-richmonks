@@ -9,6 +9,7 @@ import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/component
 import { openFutureProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
 import { socketRequest } from '@/utils/socket';
+import { sortNumber } from '@/utils/sortNumber';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -121,12 +122,6 @@ function formatPriceChange(val) {
   return `${body} %`;
 }
 
-function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
-}
-
 const TrendingStocksRow = memo(function TrendingStocksRow({ data }) {
   const styles = useFluidStyles(createStyles);
   const showLogo = useShowReportSymbolLogo();
@@ -227,8 +222,8 @@ function TrendingStocksScreen() {
         label="CMP"
         flex={COL.cmp}
         align="right"
-        sortKey="price"
-        getValue={(row) => sortNumber(row?.price)}
+        sortKey="price_change"
+        getValue={(row) => sortNumber(row?.price_change)}
         sort={sort}
         onSort={onSort}
         style={styles.headerCell}

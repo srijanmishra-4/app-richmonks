@@ -14,6 +14,7 @@ import { BREAKPOINTS } from '@/constants/breakpoints';
 import { useRegisterRefresh } from '@/context/RefreshContext';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { socketRequest } from '@/utils/socket';
+import { sortNumber } from '@/utils/sortNumber';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -113,12 +114,6 @@ function formatStrike(val) {
   return `SP : ${n.toLocaleString('en-IN')}`;
 }
 
-function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
-}
-
 function rowKey(item, index) {
   return `${item?.symbol ?? 'row'}-${item?.strike_pr ?? ''}-${index}`;
 }
@@ -187,15 +182,15 @@ function OiChangesHeader({ sort, onSort, fields, periodLabel }) {
     <>
       <TableHeaderCell label="Symbol" flex={COL.symbol} align="left" sortKey="symbol" getValue={(row) => row?.symbol ?? ''} sort={sort} onSort={onSort} />
       <View style={[styles.headStack, { flex: COL.price }]}>
-        <TableHeaderCell label="Price" align="right" style={styles.headLine} />
+        <TableHeaderCell label="Price" align="right" sortKey="price_change" getValue={(row) => sortNumber(row?.price_change)} sort={sort} onSort={onSort} style={styles.headLine} />
         <TableHeaderCell label="Change" align="right" sortKey="price_change" getValue={(row) => sortNumber(row?.price_change)} sort={sort} onSort={onSort} style={styles.headLine} />
       </View>
       <View style={[styles.headStack, { flex: COL.period }]}>
-        <TableHeaderCell label={`${periodLabel} Price`} align="right" style={styles.headLine} />
+        <TableHeaderCell label={`${periodLabel} Price`} align="right" sortKey={fields.price_change} getValue={(row) => sortNumber(row?.[fields.price_change])} sort={sort} onSort={onSort} style={styles.headLine} />
         <TableHeaderCell label="Change" align="right" sortKey={fields.price_change} getValue={(row) => sortNumber(row?.[fields.price_change])} sort={sort} onSort={onSort} style={styles.headLine} />
       </View>
       <View style={[styles.headStack, { flex: COL.oi }]}>
-        <TableHeaderCell label="OI" align="right" style={styles.headLine} />
+        <TableHeaderCell label="OI" align="right" sortKey="oi" getValue={(row) => sortNumber(row?.oi)} sort={sort} onSort={onSort} style={styles.headLine} />
         <TableHeaderCell label="Δ OI" align="right" sortKey="change_in_oi" getValue={(row) => sortNumber(row?.change_in_oi)} sort={sort} onSort={onSort} style={styles.headLine} />
       </View>
     </>

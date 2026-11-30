@@ -9,6 +9,7 @@ import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/component
 import { openOptionProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
 import { socketRequest } from '@/utils/socket';
+import { sortNumber } from '@/utils/sortNumber';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -100,12 +101,6 @@ function formatPriceChange(val) {
   if (num > 0) return `+${body} %`;
   if (num < 0) return `-${body} %`;
   return `${body} %`;
-}
-
-function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
 }
 
 function rowKey(item, index) {
@@ -218,16 +213,10 @@ function TrendingOptionsScreen() {
         onSort={onSort}
         style={styles.cellSymbol}
       />
-      <TableHeaderCell
-        label={'TP\nWAP'}
-        flex={COL.tp}
-        align="right"
-        sortKey="tp"
-        getValue={(row) => sortNumber(row?.tp)}
-        sort={sort}
-        onSort={onSort}
-        style={styles.headerCell}
-      />
+      <View style={[styles.headStack, styles.headerCell, { flex: COL.tp }]}>
+        <TableHeaderCell label="TP" align="right" sortKey="tp" getValue={(row) => sortNumber(row?.tp)} sort={sort} onSort={onSort} style={styles.headLine} />
+        <TableHeaderCell label="WAP" align="right" sortKey="wap" getValue={(row) => sortNumber(row?.wap)} sort={sort} onSort={onSort} style={styles.headLine} />
+      </View>
       <TableHeaderCell
         label={levelLabel}
         flex={COL.wap}
@@ -242,8 +231,8 @@ function TrendingOptionsScreen() {
         label="Option"
         flex={COL.option}
         align="right"
-        sortKey="option_price"
-        getValue={(row) => sortNumber(row?.option_price)}
+        sortKey="option_price_change"
+        getValue={(row) => sortNumber(row?.option_price_change)}
         sort={sort}
         onSort={onSort}
         style={styles.headerCell}
@@ -252,8 +241,8 @@ function TrendingOptionsScreen() {
         label="Future"
         flex={COL.future}
         align="right"
-        sortKey="future_price"
-        getValue={(row) => sortNumber(row?.future_price)}
+        sortKey="future_price_change"
+        getValue={(row) => sortNumber(row?.future_price_change)}
         sort={sort}
         onSort={onSort}
         style={styles.headerCell}
@@ -291,6 +280,8 @@ const createStyles = (f) => ({
   cellSymbol: { minWidth: 0, paddingLeft: 0, paddingRight: f(4, 8) },
   cellEnd: { alignItems: 'flex-end', minWidth: 0, paddingLeft: f(4, 8), paddingRight: 0 },
   headerCell: { minWidth: 0, paddingLeft: f(4, 8), paddingRight: 0 },
+  headStack: { minWidth: 0, justifyContent: 'flex-end', alignItems: 'stretch' },
+  headLine: { flex: 0, alignSelf: 'stretch' },
 
   symbol: { fontSize: f(11.5, 13.5), lineHeight: f(15, 17), fontFamily: 'Inter_600SemiBold', color: '#0F172A' },
   strike: { fontSize: f(10, 11.5), lineHeight: f(13, 15), fontFamily: 'Inter_400Regular', color: '#64748B', marginTop: 3 },

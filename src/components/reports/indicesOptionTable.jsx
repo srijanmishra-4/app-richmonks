@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, FlatList, StyleSheet, Animated, Platform } from 'react-native';
-import { useFluidStyles, useFluid } from '@/utils/responsive';
+import { sortRows } from '@/components/CommonTable';
 import { openOptionProfile } from '@/utils/stockProfile';
+import { useFluidStyles, useFluid } from '@/utils/responsive';
+import { nextSortState, sortNumber } from '@/utils/sortNumber';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -84,30 +86,46 @@ function remarkTone(value) {
   return null;
 }
 
-function IndicesOptionHeader() {
+function IndicesHeaderLine({ label, sortKey, getValue, sort, onSort, styles, subLabel = false }) {
+  const active = sort?.key === sortKey;
+  const arrow = active ? (sort.dir === 'desc' ? '▾' : '▴') : null;
+  return (
+    <Pressable
+      onPress={() => onSort({ key: sortKey, getValue })}
+      style={[styles.hSortRow, Platform.OS === 'web' ? styles.pointer : null]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      {arrow ? <Text style={[styles.hArrow, styles.hArrowActive]}>{arrow}</Text> : null}
+      <Text style={[subLabel ? styles.hSubLabel : styles.hLabel, active ? styles.hLabelActive : null]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function IndicesOptionHeader({ sort, onSort }) {
   const styles = useFluidStyles(createStyles);
 
   return (
     <View style={styles.header}>
       <View style={[styles.hCol, { flex: COL.oi }]}>
-        <View style={styles.hSortRow}><Text style={styles.hLabel}>OI</Text><Text style={styles.hArrow}>↕</Text></View>
-        <Text style={styles.hSubLabel}>Δ OI</Text>
+        <IndicesHeaderLine label="OI" sortKey="call_oi" getValue={(row) => sortNumber(row?.call_oi)} sort={sort} onSort={onSort} styles={styles} />
+        <IndicesHeaderLine label="Δ OI" sortKey="call_change_in_oi" getValue={(row) => sortNumber(row?.call_change_in_oi)} sort={sort} onSort={onSort} styles={styles} subLabel />
       </View>
       <View style={[styles.hCol, { flex: COL.cmp }]}>
-        <View style={styles.hSortRow}><Text style={styles.hLabel}>CMP/TP</Text><Text style={styles.hArrow}>↕</Text></View>
-        <Text style={styles.hSubLabelSpacer}> </Text>
+        <IndicesHeaderLine label="CMP" sortKey="call_price" getValue={(row) => sortNumber(row?.call_price)} sort={sort} onSort={onSort} styles={styles} />
+        <IndicesHeaderLine label="TP" sortKey="call_tp" getValue={(row) => sortNumber(row?.call_tp)} sort={sort} onSort={onSort} styles={styles} subLabel />
       </View>
       <View style={[styles.hCol, { flex: COL.strike }]}>
-        <View style={styles.hSortRow}><Text style={styles.hLabel}>STRIKE</Text><Text style={styles.hArrow}>↕</Text></View>
+        <IndicesHeaderLine label="STRIKE" sortKey="strike" getValue={(row) => sortNumber(row?.strike)} sort={sort} onSort={onSort} styles={styles} />
         <Text style={styles.hSubLabelSpacer}> </Text>
       </View>
       <View style={[styles.hCol, { flex: COL.cmp }]}>
-        <View style={styles.hSortRow}><Text style={styles.hLabel}>CMP/TP</Text><Text style={styles.hArrow}>↕</Text></View>
-        <Text style={styles.hSubLabelSpacer}> </Text>
+        <IndicesHeaderLine label="CMP" sortKey="put_price" getValue={(row) => sortNumber(row?.put_price)} sort={sort} onSort={onSort} styles={styles} />
+        <IndicesHeaderLine label="TP" sortKey="put_tp" getValue={(row) => sortNumber(row?.put_tp)} sort={sort} onSort={onSort} styles={styles} subLabel />
       </View>
       <View style={[styles.hCol, { flex: COL.oi }]}>
-        <View style={styles.hSortRow}><Text style={styles.hLabel}>OI</Text><Text style={styles.hArrow}>↕</Text></View>
-        <Text style={styles.hSubLabel}>Δ OI</Text>
+        <IndicesHeaderLine label="OI" sortKey="put_oi" getValue={(row) => sortNumber(row?.put_oi)} sort={sort} onSort={onSort} styles={styles} />
+        <IndicesHeaderLine label="Δ OI" sortKey="put_change_in_oi" getValue={(row) => sortNumber(row?.put_change_in_oi)} sort={sort} onSort={onSort} styles={styles} subLabel />
       </View>
     </View>
   );
@@ -212,38 +230,48 @@ function IndicesOptionTable({ data, filter, filterPending = false, loading = fal
   const spotPad = f(8, 10);
 
   const [viewportHeight, setViewportHeight] = useState(0);
+  const [sort, setSort] = useState(null);
   const listRef = useRef(null);
   const [scrollY] = useState(() => new Animated.Value(0));
   const centeredDatasetRef = useRef(null);
   const filterRef = useRef(filter);
   const pendingCenterRef = useRef(null);
-  const hasRows = Array.isArray(data) && data.length > 0;
+  const handleSort = useCallback((column) => {
+    setSort((prev) => nextSortState(prev, column));
+  }, []);
+
+  const datasetId = useMemo(() => `${symbol}_${expiry}`, [symbol, expiry]);
+
+  useEffect(() => {
+    setSort(null);
+  }, [datasetId]);
+
+  const sortedData = useMemo(() => (Array.isArray(data) ? sortRows(data, sort) : []), [data, sort]);
+  const hasRows = sortedData.length > 0;
   const showSkeleton = loading;
   const pulse = useSkeletonPulse(showSkeleton);
   const priceLabel = formatMoney(futurePrice);
   const changeLabel = formatFutureChange(futurePriceChg);
-  const showSpot = hasRows && !showSkeleton && priceLabel !== '—';
+  const showSpot = hasRows && !showSkeleton && priceLabel !== '—' && !sort;
   const [listHeight, setListHeight] = useState(0);
 
-  const datasetId = useMemo(() => `${symbol}_${expiry}`, [symbol, expiry]);
-
   const spotIndex = useMemo(() => {
-    if (!hasRows) return -1;
-    const n = data.length;
+    if (!hasRows || sort) return -1;
+    const n = sortedData.length;
     let posIdx = -1;
     let negIdx = -1;
-    data.forEach((item, i) => {
+    sortedData.forEach((item, i) => {
       const r = Number(item?.row);
-      if (r > 0 && (posIdx < 0 || r < Number(data[posIdx].row))) posIdx = i;
-      if (r < 0 && (negIdx < 0 || r > Number(data[negIdx].row))) negIdx = i;
+      if (r > 0 && (posIdx < 0 || r < Number(sortedData[posIdx].row))) posIdx = i;
+      if (r < 0 && (negIdx < 0 || r > Number(sortedData[negIdx].row))) negIdx = i;
     });
     if (posIdx >= 0 && negIdx >= 0) return Math.max(posIdx, negIdx);
     const nearest = posIdx >= 0 ? posIdx : negIdx;
     if (nearest < 0) return -1;
     return nearest <= (n - 1) / 2 ? 0 : n;
-  }, [hasRows, data]);
-  const gapItem = spotIndex < 0 ? -1 : Math.min(spotIndex, data.length - 1);
-  const gapAtEnd = hasRows && spotIndex === data.length;
+  }, [hasRows, sortedData, sort]);
+  const gapItem = spotIndex < 0 ? -1 : Math.min(spotIndex, sortedData.length - 1);
+  const gapAtEnd = hasRows && !sort && spotIndex === sortedData.length;
   const extraGap = spotIndex >= 0 && priceLabel !== '—' ? Math.max(0, pillHeight + spotPad * 2 - rowGap) : 0;
 
   const spotCenterY = useMemo(() => {
@@ -266,11 +294,11 @@ function IndicesOptionTable({ data, filter, filterPending = false, loading = fal
   }, [contentBoundary, listHeight, pillHeight, scrollY]);
 
   const centerOffset = useMemo(() => {
-    if (!hasRows || !viewportHeight) return null;
-    const boundaryY = spotCenterY ?? (Math.floor(data.length / 2) + 0.5) * totalItemHeight - rowGap / 2;
-    const maxOffset = Math.max(0, data.length * totalItemHeight + extraGap - viewportHeight);
+    if (!hasRows || !viewportHeight || sort) return null;
+    const boundaryY = spotCenterY ?? (Math.floor(sortedData.length / 2) + 0.5) * totalItemHeight - rowGap / 2;
+    const maxOffset = Math.max(0, sortedData.length * totalItemHeight + extraGap - viewportHeight);
     return Math.max(0, Math.min(boundaryY - viewportHeight / 2, maxOffset));
-  }, [hasRows, data, spotCenterY, viewportHeight, totalItemHeight, rowGap, extraGap]);
+  }, [hasRows, sortedData, spotCenterY, viewportHeight, totalItemHeight, rowGap, extraGap, sort]);
 
   const onLayout = useCallback((e) => {
     const h = e.nativeEvent.layout.height;
@@ -278,6 +306,7 @@ function IndicesOptionTable({ data, filter, filterPending = false, loading = fal
   }, [viewportHeight]);
 
   useEffect(() => {
+    if (sort) return undefined;
     if (loading && !data?.length) {
       centeredDatasetRef.current = null;
       return undefined;
@@ -320,9 +349,10 @@ function IndicesOptionTable({ data, filter, filterPending = false, loading = fal
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [viewportHeight, data, datasetId, loading, onPositioned, centerOffset, scrollY]);
+  }, [viewportHeight, data, datasetId, loading, onPositioned, centerOffset, scrollY, sort]);
 
   useEffect(() => {
+    if (sort) return undefined;
     if (loading || filterPending || filterRef.current === filter) return undefined;
     filterRef.current = filter;
     if (centerOffset == null) return undefined;
@@ -330,7 +360,7 @@ function IndicesOptionTable({ data, filter, filterPending = false, loading = fal
     scrollY.setValue(centerOffset);
     listRef.current?.scrollToOffset({ offset: centerOffset, animated: false });
     return undefined;
-  }, [filter, filterPending, loading, centerOffset, scrollY]);
+  }, [filter, filterPending, loading, centerOffset, scrollY, sort]);
 
   const onContentSizeChange = useCallback(() => {
     const offset = pendingCenterRef.current;
@@ -352,7 +382,7 @@ function IndicesOptionTable({ data, filter, filterPending = false, loading = fal
   }, [hasRows, pulse, filter, gapItem, gapAtEnd, extraGap, symbol, expiry]);
   const keyExtractor = useCallback((item, index) => (hasRows ? String(item?.strike ?? index) : item.id), [hasRows]);
 
-  const listData = hasRows ? data : (showSkeleton ? SKELETON_ITEMS : []);
+  const listData = hasRows ? sortedData : (showSkeleton ? SKELETON_ITEMS : []);
   const onListScroll = useMemo(
     () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: Platform.OS !== 'web' }),
     [scrollY],
@@ -364,7 +394,7 @@ function IndicesOptionTable({ data, filter, filterPending = false, loading = fal
 
   return (
     <View style={styles.root} onLayout={onLayout}>
-      <IndicesOptionHeader />
+      <IndicesOptionHeader sort={sort} onSort={handleSort} />
       <View style={styles.listWrap} onLayout={onListLayout}>
         <FlatList
           ref={listRef}
@@ -412,6 +442,8 @@ const createStyles = (f) => ({
   hSortRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: f(2, 4) },
   hLabel: { fontSize: f(9.5, 12), lineHeight: f(13, 16), fontFamily: 'Inter_500Medium', color: '#94A3B8', letterSpacing: 0.2, textAlign: 'center' },
   hArrow: { fontSize: f(8, 10), lineHeight: f(13, 16), color: '#CBD5E1' },
+  hArrowActive: { color: '#64748B' },
+  hLabelActive: { color: '#64748B' },
   hSubLabel: { marginTop: 2, fontSize: f(8.5, 11), lineHeight: f(12, 14), fontFamily: 'Inter_500Medium', color: '#94A3B8', textAlign: 'center' },
   hSubLabelSpacer: { marginTop: 2, fontSize: f(8.5, 11), lineHeight: f(12, 14) },
   list: { flex: 1, minHeight: 0 },

@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, FlatList, ScrollView, Platform, StyleSheet, Animated } from 'react-native';
 
 import { useFluidStyles } from '@/utils/responsive';
+import { nextSortState } from '@/utils/sortNumber';
 
 // ─── Common Table ───────────────────────────────────────────────────────────────
 //   <CommonTable data={rows} columns={cols} HeaderComponent={H} RowComponent={R} loading={loading} />
@@ -18,7 +19,7 @@ function compareValues(a, b) {
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 }
 
-function sortRows(data, sort) {
+export function sortRows(data, sort) {
   if (!Array.isArray(data)) return [];
   if (typeof sort?.getValue !== 'function') return data;
   const dir = sort.dir === 'desc' ? -1 : 1;
@@ -88,10 +89,7 @@ function CommonTable({ data, columns, HeaderComponent, RowComponent, loading = f
   const showSkeleton = loading && columns?.length > 0;
 
   const handleSort = useCallback((column) => {
-    if (!column?.key) return;
-    setSort((prev) => (prev?.key === column.key
-      ? { ...prev, ...column, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
-      : { dir: 'asc', ...column }));
+    setSort((prev) => nextSortState(prev, column));
   }, []);
 
   const rows = useMemo(() => sortRows(data, sort), [data, sort]);

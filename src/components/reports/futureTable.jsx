@@ -5,6 +5,7 @@ import { TableHeaderCell } from '@/components/CommonTable';
 import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/components/SymbolLogo';
 import { openFutureProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
+import { sortNumber } from '@/utils/sortNumber';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -55,12 +56,6 @@ function formatPct(val) {
   return `${body}%`;
 }
 
-function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
-}
-
 function ChangeText({ value }) {
   const styles = useFluidStyles(createStyles);
   const text = formatPct(value);
@@ -109,9 +104,12 @@ export function FutureHeader({ sort, onSort }) {
   return (
     <>
       <TableHeaderCell label="Symbol" flex={COL.symbol} align="left" sortKey="symbol" getValue={(row) => row?.symbol ?? ''} sort={sort} onSort={onSort} />
-      <TableHeaderCell label="CMP" flex={COL.cmp} align="right" sortKey="price" getValue={(row) => sortNumber(row?.price)} sort={sort} onSort={onSort} style={styles.cmpHeader} />
+      <TableHeaderCell label="CMP" flex={COL.cmp} align="right" sortKey="price_change" getValue={(row) => sortNumber(row?.price_change)} sort={sort} onSort={onSort} style={styles.cmpHeader} />
       <TableHeaderCell label="WAP" flex={COL.wap} align="right" sortKey="wap" getValue={(row) => sortNumber(row?.wap)} sort={sort} onSort={onSort} style={styles.wapHeader} />
-      <TableHeaderCell label="5 DAY HIGH / LOW" flex={COL.hl} align="left" sortKey="high5day" getValue={(row) => sortNumber(row?.high5day)} sort={sort} onSort={onSort} style={styles.hlHeader} />
+      <View style={[styles.headStack, styles.hlHeader, { flex: COL.hl }]}>
+        <TableHeaderCell label="High" align="left" sortKey="high5day" getValue={(row) => sortNumber(row?.high5day)} sort={sort} onSort={onSort} style={styles.headLine} />
+        <TableHeaderCell label="Low" align="left" sortKey="low5day" getValue={(row) => sortNumber(row?.low5day)} sort={sort} onSort={onSort} style={styles.headLine} />
+      </View>
     </>
   );
 }
@@ -127,6 +125,8 @@ const createStyles = (f) => ({
   cmpHeader: { paddingRight: f(10, 20) },
   wapHeader: { paddingRight: f(10, 20) },
   hlHeader: { paddingLeft: f(10, 20), paddingRight: f(4, 12) },
+  headStack: { minWidth: 0, justifyContent: 'flex-end' },
+  headLine: { flex: 0, alignSelf: 'stretch' },
   hlCell: { paddingLeft: f(10, 20), paddingRight: f(4, 12), gap: f(4, 6), borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: '#E4E8EE' },
   hlRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', maxWidth: f(200, 260), gap: f(8, 16) },
   hlLabel: { fontSize: f(10, 12), lineHeight: f(13, 16), fontFamily: 'Inter_500Medium', color: '#94A3B8' },

@@ -5,6 +5,9 @@ import { TableHeaderCell } from '@/components/CommonTable';
 import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/components/SymbolLogo';
 import { openFutureProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
+import { sortNumber } from '@/utils/sortNumber';
+
+export { sortNumber };
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -101,12 +104,6 @@ export function formatRankDelta(val) {
   return '0';
 }
 
-export function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
-}
-
 export const StockRankRow = memo(function StockRankRow({ data, showEntry = false }) {
   const styles = useFluidStyles(createStyles);
   const showLogo = useShowReportSymbolLogo();
@@ -164,7 +161,7 @@ export function StockRankHeader({ sort, onSort, showEntry = false }) {
     <>
       <TableHeaderCell label="SYMBOL" flex={col.symbol} align="left" sortKey="symbol" getValue={(row) => row?.symbol ?? ''} sort={sort} onSort={onSort} style={styles.symbolHeader} />
       <TableHeaderCell label="RANK" flex={col.rank} align={showEntry ? 'center' : 'right'} sortKey="rank" getValue={(row) => sortNumber(row?.rank)} sort={sort} onSort={onSort} style={[styles.endHeader, showEntry && styles.rankGap]} />
-      <TableHeaderCell label="CMP" flex={col.cmp} align="right" sortKey="price" getValue={(row) => sortNumber(row?.price)} sort={sort} onSort={onSort} style={[styles.endHeader, showEntry && styles.cmpGap]} />
+      <TableHeaderCell label="CMP" flex={col.cmp} align="right" sortKey="price_change" getValue={(row) => sortNumber(row?.price_change)} sort={sort} onSort={onSort} style={[styles.endHeader, showEntry && styles.cmpGap]} />
       {showEntry ? (
         <TableHeaderCell label={'Price at\nEntry'} flex={col.entry} align="right" sortKey="price_at_entry" getValue={(row) => sortNumber(row?.price_at_entry)} sort={sort} onSort={onSort} style={[styles.endHeader, styles.entryGap]} />
       ) : null}

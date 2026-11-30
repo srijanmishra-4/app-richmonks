@@ -3,6 +3,9 @@ import { View, Text, Pressable, Platform, StyleSheet } from 'react-native';
 import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/components/SymbolLogo';
 import { openFutureProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
+import { sortNumber } from '@/utils/sortNumber';
+
+export { sortNumber };
 
 export const GREEN = '#16A34A';
 export const RED = '#DC2626';
@@ -51,12 +54,6 @@ export function formatPct(val) {
   if (num > 0) return `+${body}%`;
   if (num < 0) return `-${body}%`;
   return `${body}%`;
-}
-
-export function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
 }
 
 export const CallPutFilterContext = createContext(null);
@@ -111,8 +108,7 @@ export const CallPutValueRow = memo(function CallPutValueRow({ data, expiry }) {
 export function CallPutValueHeader({ sort, onSort }) {
   const styles = useFluidStyles(createStyles);
   const isSym = sort?.key === 'symbol';
-  const isPrice = sort?.key === 'price';
-  const isPriceChg = sort?.key === 'price_change';
+  const isPrice = sort?.key === 'price_change';
   const isOICall = sort?.key === 'call_value';
   const isOIPut = sort?.key === 'put_value';
   const isAddCall = sort?.key === 'call_value_addition';
@@ -120,7 +116,6 @@ export function CallPutValueHeader({ sort, onSort }) {
 
   const symArrow = isSym ? (sort.dir === 'desc' ? '▾' : '▴') : '';
   const priceArrow = isPrice ? (sort.dir === 'desc' ? '▾' : '▴') : '';
-  const priceChgArrow = isPriceChg ? (sort.dir === 'desc' ? '▾' : '▴') : '';
   const oiCallArrow = isOICall ? (sort.dir === 'desc' ? '▾' : '▴') : '';
   const oiPutArrow = isOIPut ? (sort.dir === 'desc' ? '▾' : '▴') : '';
   const addCallArrow = isAddCall ? (sort.dir === 'desc' ? '▾' : '▴') : '';
@@ -136,7 +131,7 @@ export function CallPutValueHeader({ sort, onSort }) {
         <Text style={styles.hSubLabelSpacer}> </Text>
       </Pressable>
       <View style={[styles.hCol, { flex: COL.price }]}>
-        <Pressable onPress={() => onSort({ key: 'price', getValue: (r) => sortNumber(r?.price) })} style={[styles.hLine, Platform.OS === 'web' && styles.pointer]}>
+        <Pressable onPress={() => onSort({ key: 'price_change', getValue: (r) => sortNumber(r?.price_change) })} style={[styles.hLine, Platform.OS === 'web' && styles.pointer]}>
           {isPrice ? <Text style={[styles.hArrow, styles.hArrowActive]}>{priceArrow}</Text> : null}
           <Text style={[styles.hLabel, isPrice && styles.hLabelActive]}>CMP</Text>
         </Pressable>

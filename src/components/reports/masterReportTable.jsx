@@ -5,6 +5,9 @@ import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/component
 import { BREAKPOINTS } from '@/constants/breakpoints';
 import { openFutureProfile } from '@/utils/stockProfile';
 import { fluidFor, useFluidStyles } from '@/utils/responsive';
+import { sortNumber } from '@/utils/sortNumber';
+
+export { sortNumber };
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -147,15 +150,6 @@ function formatScore(val) {
   if (!Number.isFinite(num)) return '0';
   const rounded = Math.round(num * 100) / 100;
   return String(rounded);
-}
-
-export function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const raw = String(val).trim();
-  const negative = raw.includes('-') || (raw.startsWith('(') && raw.endsWith(')'));
-  const n = parseFloat(raw.replace(/[₹,\s%()+]/g, ''));
-  if (!Number.isFinite(n)) return null;
-  return negative ? -Math.abs(n) : n;
 }
 
 function signedColor(val) {

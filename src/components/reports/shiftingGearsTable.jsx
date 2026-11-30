@@ -5,6 +5,7 @@ import { TableHeaderCell } from '@/components/CommonTable';
 import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/components/SymbolLogo';
 import { openFutureProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
+import { sortNumber } from '@/utils/sortNumber';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
@@ -60,12 +61,6 @@ function formatPct(val) {
   return `${body}%`;
 }
 
-function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
-}
-
 export const ShiftingGearsRow = memo(function ShiftingGearsRow({ data, levelField, expiry }) {
   if (!data) return null;
   const styles = useFluidStyles(createStyles);
@@ -104,7 +99,7 @@ export function ShiftingGearsHeader({ sort, onSort, levelField, levelLabel }) {
   return (
     <>
       <TableHeaderCell label="SYMBOL" flex={COL.symbol} align="left" sortKey="symbol" getValue={(row) => row?.symbol ?? ''} sort={sort} onSort={onSort} style={styles.symbolHeader} />
-      <TableHeaderCell label="CMP" flex={COL.cmp} align="right" sortKey="price" getValue={(row) => sortNumber(row?.price)} sort={sort} onSort={onSort} style={styles.cmpHeader} />
+      <TableHeaderCell label="CMP" flex={COL.cmp} align="right" sortKey="price_change" getValue={(row) => sortNumber(row?.price_change)} sort={sort} onSort={onSort} style={styles.cmpHeader} />
       <TableHeaderCell label={levelLabel} flex={COL.level} align="right" sortKey={levelField} getValue={(row) => sortNumber(row?.[levelField])} sort={sort} onSort={onSort} style={styles.levelHeader} />
       <TableHeaderCell label="RANK" flex={COL.rank} align="right" sortKey="rank" getValue={(row) => sortNumber(row?.rank)} sort={sort} onSort={onSort} style={styles.rankHeader} />
     </>

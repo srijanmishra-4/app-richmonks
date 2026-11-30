@@ -5,6 +5,9 @@ import { TableHeaderCell } from '@/components/CommonTable';
 import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/components/SymbolLogo';
 import { openOptionProfile } from '@/utils/stockProfile';
 import { useFluid, useFluidStyles } from '@/utils/responsive';
+import { sortNumber } from '@/utils/sortNumber';
+
+export { sortNumber };
 
 export const GREEN = '#16A34A';
 export const RED = '#DC2626';
@@ -87,12 +90,6 @@ export function parseNumber(val) {
   if (val == null || val === '' || val === '—') return 0;
   const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
   return Number.isFinite(n) ? n : 0;
-}
-
-export function sortNumber(val) {
-  if (val == null || val === '' || val === '—') return null;
-  const n = parseFloat(String(val).replace(/[₹,\s%]/g, ''));
-  return Number.isFinite(n) ? n : null;
 }
 
 function hasLevel(val) {
@@ -200,36 +197,18 @@ export function MostActiveOptionsHeader({ sort, onSort }) {
         onSort={onSort}
         style={[styles.centerHeader, colGap]}
       />
-      <TableHeaderCell
-        label="CMP / WAP"
-        flex={COL.cmpWap}
-        align="center"
-        sortKey="price"
-        getValue={(row) => sortNumber(row?.price)}
-        sort={sort}
-        onSort={onSort}
-        style={[styles.centerHeader, colGap]}
-      />
-      <TableHeaderCell
-        label="HIGH / LOW"
-        flex={COL.hl}
-        align="center"
-        sortKey="high"
-        getValue={(row) => sortNumber(row?.high)}
-        sort={sort}
-        onSort={onSort}
-        style={[styles.centerHeader, colGap]}
-      />
-      <TableHeaderCell
-        label="OI"
-        flex={COL.oi}
-        align="right"
-        sortKey="oi"
-        getValue={(row) => sortNumber(row?.oi)}
-        sort={sort}
-        onSort={onSort}
-        style={[styles.endHeader, colGap]}
-      />
+      <View style={[styles.headStack, styles.centerHeader, colGap, { flex: COL.cmpWap }]}>
+        <TableHeaderCell label="CMP" align="center" sortKey="price" getValue={(row) => sortNumber(row?.price)} sort={sort} onSort={onSort} style={styles.headLine} />
+        <TableHeaderCell label="WAP" align="center" sortKey="wap" getValue={(row) => sortNumber(row?.wap)} sort={sort} onSort={onSort} style={styles.headLine} />
+      </View>
+      <View style={[styles.headStack, styles.centerHeader, colGap, { flex: COL.hl }]}>
+        <TableHeaderCell label="High" align="center" sortKey="high" getValue={(row) => sortNumber(row?.high)} sort={sort} onSort={onSort} style={styles.headLine} />
+        <TableHeaderCell label="Low" align="center" sortKey="low" getValue={(row) => sortNumber(row?.low)} sort={sort} onSort={onSort} style={styles.headLine} />
+      </View>
+      <View style={[styles.headStack, styles.endHeader, colGap, { flex: COL.oi }]}>
+        <TableHeaderCell label="OI" align="right" sortKey="oi" getValue={(row) => sortNumber(row?.oi)} sort={sort} onSort={onSort} style={styles.headLine} />
+        <TableHeaderCell label="Δ OI" align="right" sortKey="chg_in_oi" getValue={(row) => sortNumber(row?.chg_in_oi)} sort={sort} onSort={onSort} style={styles.headLine} />
+      </View>
     </>
   );
 }
@@ -251,4 +230,6 @@ const createStyles = (f) => ({
   symbolHeader: { minWidth: 0, paddingLeft: 0, paddingRight: 2 },
   endHeader: { paddingLeft: 0, paddingRight: 0 },
   centerHeader: { paddingLeft: 0, paddingRight: 0 },
+  headStack: { minWidth: 0, justifyContent: 'flex-end' },
+  headLine: { flex: 0, alignSelf: 'stretch' },
 });
