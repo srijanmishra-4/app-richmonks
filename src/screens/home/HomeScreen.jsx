@@ -38,9 +38,6 @@ function fluidSpace(min, vwPercent, max, viewport) {
   return fluidNum(min, vwPercent, max, viewport);
 }
 
-// Ticker data will eventually come from Socket.IO — pass empty array to hide the ticker for now.
-const tickerItems = [];
-
 export default function HomeScreen() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -113,8 +110,8 @@ export default function HomeScreen() {
         <HomeHeader user={user} onAvatarPress={() => router.push('/user-profile')} />
       )}
 
-      {/* Conditional Sticky Market Ticker */}
-      <MarketTicker items={tickerItems} />
+      {/* Stays fixed under the header while the home feed scrolls. */}
+      <MarketTicker />
 
       {/* Scrollable Home Content */}
       <ScrollView
