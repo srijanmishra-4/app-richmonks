@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, Pressable, Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import CommonTable from '@/components/CommonTable';
 import ScreenHeader from '@/components/ScreenHeader';
 import { SkeletonSummaryCard, usePulse } from '@/components/skeleton/SkeletonBars';
-import { STOCK_RANK_COLUMNS, StockRankHeader, StockRankRow } from '@/components/reports/stockRankTable';
+import { stockRankColumns, StockRankHeader, StockRankRow } from '@/components/reports/stockRankTable';
 import { useRegisterRefresh } from '@/context/RefreshContext';
 import { useFluidStyles } from '@/utils/responsive';
 import { socketRequest } from '@/utils/socket';
@@ -13,6 +13,26 @@ import { socketRequest } from '@/utils/socket';
 const GREEN = '#16A34A';
 const RED = '#DC2626';
 const NEUTRAL = '#64748B';
+const ALL_EVENT = 'GET_STOCK_RANKING_ALL';
+
+function AllToggle({ value, onChange }) {
+  const styles = useFluidStyles(createStyles);
+  return (
+    <Pressable
+      onPress={() => onChange(!value)}
+      hitSlop={6}
+      accessibilityRole="switch"
+      accessibilityLabel="All"
+      accessibilityState={{ checked: value }}
+      style={[styles.toggle, Platform.OS === 'web' ? styles.pointer : null]}
+    >
+      <Text style={styles.toggleLabel}>All</Text>
+      <View style={[styles.track, value ? styles.trackOn : null]}>
+        <View style={[styles.thumb, value ? styles.thumbOn : null]} />
+      </View>
+    </Pressable>
+  );
+}
 
 function groupDigits(intPart) {
   if (intPart.length <= 3) return intPart;
@@ -51,24 +71,41 @@ function rowKey(item, index) {
   return `${item?.symbol ?? 'stock'}-${item?.rank ?? index}`;
 }
 
-function RankedStocksReportScreen({ title, event }) {
+function sortByRankDesc(rows) {
+  return [...rows].sort((a, b) => {
+    const left = Number(a?.rank);
+    const right = Number(b?.rank);
+    const leftOk = Number.isFinite(left);
+    const rightOk = Number.isFinite(right);
+    if (leftOk && rightOk) return right - left;
+    if (leftOk) return -1;
+    if (rightOk) return 1;
+    return 0;
+  });
+}
+
+function RankedStocksReportScreen({ title, event, showEntry = false, allowAll = false, sortAllDesc = false }) {
   const styles = useFluidStyles(createStyles);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const queueRef = useRef(Promise.resolve());
   const genRef = useRef(0);
+  const showAllRef = useRef(false);
+  const entryColumn = showEntry && !showAll;
 
   const fetchReport = useCallback(({ silent = false } = {}) => {
     const gen = ++genRef.current;
+    const requestEvent = allowAll && showAllRef.current ? ALL_EVENT : event;
     if (!silent) {
       setLoading(true);
       setError(false);
     }
     const task = queueRef.current.then(() => {
       if (gen !== genRef.current) return null;
-      return socketRequest(event)
+      return socketRequest(requestEvent)
         .then((res) => {
           if (gen !== genRef.current) return null;
           setResult(res ?? null);
@@ -88,18 +125,28 @@ function RankedStocksReportScreen({ title, event }) {
     });
     queueRef.current = task.then(() => {}, () => {});
     return task;
-  }, [event, title]);
+  }, [allowAll, event, title]);
 
   useEffect(() => {
     fetchReport();
     return () => {
       genRef.current += 1;
     };
-  }, [fetchReport]);
+  }, [fetchReport, showAll]);
+
+  const handleAllToggle = useCallback((next) => {
+    if (next === showAllRef.current) return;
+    showAllRef.current = next;
+    setShowAll(next);
+    setResult(null);
+    setLoading(true);
+    setError(false);
+  }, []);
 
   useRegisterRefresh(useCallback(() => fetchReport({ silent: true }), [fetchReport]));
 
-  const rows = Array.isArray(result?.data) ? result.data : [];
+  const sourceRows = Array.isArray(result?.data) ? result.data : [];
+  const rows = showAll && sortAllDesc ? sortByRankDesc(sourceRows) : sourceRows;
   const cdate = result?.cdate ?? '';
   const oneDayPpl = result?.oneDayPpl ?? null;
   const oneDayPplPercent = result?.oneDayPplPercent ?? '';
@@ -111,12 +158,19 @@ function RankedStocksReportScreen({ title, event }) {
   const fiveDayPctColor = valueColor(parseFloat(fiveDayPplPercent));
   const pulse = usePulse(loading && !result);
 
+  const Header = useCallback((props) => <StockRankHeader {...props} showEntry={entryColumn} />, [entryColumn]);
+  const Row = useCallback((props) => <StockRankRow {...props} showEntry={entryColumn} />, [entryColumn]);
+
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
-      <ScreenHeader label={title} timestamp={cdate} />
-      {loading && !result ? (
+      <ScreenHeader
+        label={title}
+        timestamp={cdate}
+        accessory={allowAll ? <AllToggle value={showAll} onChange={handleAllToggle} /> : null}
+      />
+      {!showAll && loading && !result ? (
         <SkeletonSummaryCard pulse={pulse} />
-      ) : result ? (
+      ) : !showAll && result ? (
         <View style={styles.summaryRow}>
           <View style={styles.summaryItem}>
             <Text style={styles.summaryLabel}>1 Day</Text>
@@ -133,11 +187,12 @@ function RankedStocksReportScreen({ title, event }) {
       ) : null}
       <View style={styles.table}>
         <CommonTable
+          key={entryColumn ? 'entry' : 'rank'}
           data={rows}
-          columns={STOCK_RANK_COLUMNS}
+          columns={stockRankColumns(entryColumn)}
           loading={loading}
-          HeaderComponent={StockRankHeader}
-          RowComponent={StockRankRow}
+          HeaderComponent={Header}
+          RowComponent={Row}
           keyExtractor={rowKey}
           emptyText={error ? 'Failed to load report. Please try again.' : 'No stocks to show'}
           rowStyle={styles.row}
@@ -175,4 +230,19 @@ const createStyles = (f) => ({
   summaryDivider: { width: StyleSheet.hairlineWidth, backgroundColor: '#E2E8F0', alignSelf: 'stretch', marginVertical: 4 },
   table: { flex: 1, minHeight: 0 },
   row: { paddingVertical: f(8, 12) },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: f(6, 8) },
+  pointer: { cursor: 'pointer' },
+  toggleLabel: { fontSize: f(12, 14), lineHeight: f(16, 18), fontFamily: 'Inter_500Medium', color: '#0F172A' },
+  track: {
+    width: f(34, 40),
+    height: f(20, 24),
+    borderRadius: f(12, 14),
+    backgroundColor: '#CBD5E1',
+    padding: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  trackOn: { backgroundColor: '#0071A9' },
+  thumb: { width: f(16, 20), height: f(16, 20), borderRadius: f(8, 10), backgroundColor: '#FFFFFF' },
+  thumbOn: { marginLeft: 'auto' },
 });

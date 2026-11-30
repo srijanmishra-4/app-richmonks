@@ -6,7 +6,7 @@ import { ChevronRightIcon } from '@/components/icons/HomeIcons';
 import ReportTimestamp from '@/components/reports/ReportTimestamp';
 import { useFluidStyles } from '@/utils/responsive';
 
-function ScreenHeader({ label, fallbackHref = '/home', compact = false, timestamp = '', style }) {
+function ScreenHeader({ label, fallbackHref = '/home', compact = false, timestamp = '', accessory = null, style }) {
   const styles = useFluidStyles(createStyles);
   const onBack = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -19,6 +19,7 @@ function ScreenHeader({ label, fallbackHref = '/home', compact = false, timestam
         <View style={styles.backIcon}><ChevronRightIcon size={compact ? 18 : 22} color="#0F172A" /></View>
       </Pressable>
       <Text style={[styles.title, compact ? styles.titleCompact : null]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{label}</Text>
+      {accessory ? <View style={styles.accessory}>{accessory}</View> : null}
       <ReportTimestamp value={timestamp} />
     </View>
   );
@@ -35,4 +36,5 @@ const createStyles = (f) => ({
   pointer: { cursor: 'pointer' },
   title: { flex: 1, fontFamily: 'Inter_600SemiBold', color: '#0F172A', fontSize: f(17, 20), lineHeight: f(22, 26) },
   titleCompact: { fontSize: f(15, 17), lineHeight: f(19, 22) },
+  accessory: { flexShrink: 0, marginRight: f(8, 12) },
 });
