@@ -1,14 +1,15 @@
 import { useState, useEffect, useCallback, useRef, memo } from 'react';
-import { View, Text, Pressable, Platform } from 'react-native';
+import { Text } from 'react-native';
 import { router } from 'expo-router';
 
 import { socketRequest } from '@/utils/socket';
 import { useSocketEvent } from '@/hooks/useSocket';
 import { useRegisterRefresh } from '@/context/RefreshContext';
-import TrendingTable from '@/components/home/TrendingTable';
+import TrendingCard from '@/components/home/TrendingCard';
 import { SymbolLink, SymbolWithLogo, useShowSymbolLogo } from '@/components/SymbolLogo';
 import { openFutureProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 
 // ─── Constants & Configuration ──────────────────────────────────────────────────
 
@@ -65,8 +66,6 @@ const INITIAL_DATA_BY_REPORT = {
     ],
   },
 };
-
-import { useBreakpoint } from '@/hooks/useBreakpoint';
 
 // ─── Formatters ─────────────────────────────────────────────────────────────────
 
@@ -144,6 +143,7 @@ function normalizeResponse(payload) {
     price_change: item.price_change ?? item.change_percent ?? item.percent_change ?? item.pChange ?? item.change ?? '',
     key: item.key || key || '',
     value: item.value ?? item.level ?? item.val ?? '—',
+    wap: item.wap,
   }));
 
   return {
@@ -158,7 +158,7 @@ function normalizeResponse(payload) {
 
 // ─── Component ──────────────────────────────────────────────────────────────────
 
-function TrendingStocks() {
+function TrendingStocks({ kindMenu = null }) {
   const { isDesktop } = useBreakpoint();
   const showLogo = useShowSymbolLogo();
   const styles = useFluidStyles(createStyles);
@@ -251,18 +251,15 @@ function TrendingStocks() {
   const dynamicKey = currentData?.key || REPORT_DEFAULT_KEY[selectedReport] || 'Level';
   const currentStocks = currentData?.stocks || [];
 
-  // Build columns config for the shared table
   const columns = [
-    { key: 'report', header: 'Report', flex: 1.2, align: 'left' },
-    { key: 'symbol', header: 'Symbol', flex: 0.95, align: 'left', render: (row) => row ? (
+    { key: 'symbol', header: 'Symbol', flex: 1.15, align: 'left', lines: 1, render: (row) => row ? (
       <SymbolLink label={`Open ${row.symbol} profile`} onPress={() => openFutureProfile({ symbol: row.symbol, expiry: currentData?.expiryState })}>
         <SymbolWithLogo symbol={row.symbol} showLogo={showLogo}>
           <Text style={[styles.symbolText, isDesktop && styles.symbolTextDesktop]} numberOfLines={1}>{row.symbol}</Text>
         </SymbolWithLogo>
       </SymbolLink>
     ) : null },
-    { key: 'dynamic', header: dynamicKey, flex: 0.82, align: 'right', render: (row) => row ? <Text style={[styles.levelText, isDesktop && styles.levelTextDesktop]} numberOfLines={1}>{formatIndianNumber(row.value)}</Text> : null },
-    { key: 'cmp', header: 'CMP', flex: 0.88, align: 'right', render: (row) => {
+    { key: 'cmp', header: 'CMP', flex: 0.9, align: 'right', lines: 2, render: (row) => {
       if (!row) return null;
       const pc = formatPriceChange(row.price_change);
       const isPos = pc.startsWith('+');
@@ -275,12 +272,9 @@ function TrendingStocks() {
         </>
       );
     }},
+    { key: 'wap', header: 'WAP', flex: 0.8, align: 'right', lines: 1, render: (row) => row ? <Text style={[styles.levelText, isDesktop && styles.levelTextDesktop]} numberOfLines={1}>{formatIndianNumber(row.wap)}</Text> : null },
+    { key: 'dynamic', header: dynamicKey, flex: 0.9, align: 'right', lines: 1, render: (row) => row ? <Text style={[styles.levelText, isDesktop && styles.levelTextDesktop]} numberOfLines={1}>{formatIndianNumber(row.value)}</Text> : null },
   ];
-
-  const getRowData = useCallback((reportId) => {
-    const idx = reportsList.findIndex((r) => r.id === reportId);
-    return currentStocks[idx] || null;
-  }, [reportsList, currentStocks]);
 
   const handleViewMore = () => {
     router.push({
@@ -290,32 +284,27 @@ function TrendingStocks() {
   };
 
   return (
-    <View style={[styles.container, isDesktop && styles.desktopContainer]}>
-      {/* ─── Header: Title & Toggle Buttons ─────────────────────────────────── */}
-      <View style={styles.headerRow}>
-        <Text style={[styles.title, isDesktop && styles.titleDesktop]}>Trending Stocks</Text>
-
-        <View style={styles.toggleRow}>
-          {/* Positive Button */}
-          <Pressable onPress={() => handleToggle('positive')} style={[styles.pillBtn, isPositiveSelected ? styles.pillPositiveActive : styles.pillInactive, Platform.OS === 'web' ? { cursor: 'pointer' } : null]} accessibilityRole="button" accessibilityState={{ selected: isPositiveSelected }} accessibilityLabel="Positive Trending Stocks">
-            <Text style={[styles.pillText, isDesktop && styles.pillTextDesktop, isPositiveSelected ? styles.pillTextActive : styles.pillTextInactive]}>Positive</Text>
-          </Pressable>
-
-          {/* Negative Button */}
-          <Pressable onPress={() => handleToggle('negative')} style={[styles.pillBtn, !isPositiveSelected ? styles.pillNegativeActive : styles.pillInactive, Platform.OS === 'web' ? { cursor: 'pointer' } : null]} accessibilityRole="button" accessibilityState={{ selected: !isPositiveSelected }} accessibilityLabel="Negative Trending Stocks">
-            <Text style={[styles.pillText, isDesktop && styles.pillTextDesktop, !isPositiveSelected ? styles.pillTextActive : styles.pillTextInactive]}>Negative</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* ─── Table Structure ─────────────────────────────────────────────────── */}
-      <TrendingTable columns={columns} reports={reportsList} selectedReport={selectedReport} onSelectReport={handleSelectReport} getRowData={getRowData} loading={loading} isOption={false} showSymbolLogo={showLogo} />
-
-      {/* ─── View More Action (Matches FnoProfitMeter View Report) ──────────── */}
-      <Pressable onPress={handleViewMore} style={[styles.viewMoreBtn, Platform.OS === 'web' ? { cursor: 'pointer' } : null]} accessibilityRole="button" accessibilityLabel="View More Trending Stocks">
-        <Text style={styles.viewMoreBtnText}>View More →</Text>
-      </Pressable>
-    </View>
+    <TrendingCard
+      title="Trending Future"
+      kindMenu={kindMenu}
+      toggle={{
+        value: filter,
+        onChange: handleToggle,
+        options: [
+          { id: 'positive', label: 'Positive', tone: 'positive', accessibilityLabel: 'Positive Trending Futures' },
+          { id: 'negative', label: 'Negative', tone: 'negative', accessibilityLabel: 'Negative Trending Futures' },
+        ],
+      }}
+      reports={reportsList}
+      selectedReport={selectedReport}
+      onSelectReport={handleSelectReport}
+      columns={columns}
+      rows={currentStocks}
+      loading={loading}
+      onViewMore={handleViewMore}
+      viewMoreLabel="View More Trending Futures"
+      showSymbolLogo={showLogo}
+    />
   );
 }
 
@@ -324,20 +313,6 @@ export default memo(TrendingStocks);
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
 const createStyles = (f) => ({
-  container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16, backgroundColor: '#FFFFFF' },
-  desktopContainer: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  title: { fontSize: f(18), fontFamily: 'Inter_700Bold', color: '#0F172A' },
-  titleDesktop: { fontSize: f(17, 23) },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pillBtn: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  pillPositiveActive: { backgroundColor: '#16A34A', borderWidth: 1, borderColor: '#16A34A' },
-  pillNegativeActive: { backgroundColor: '#DC2626', borderWidth: 1, borderColor: '#DC2626' },
-  pillInactive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
-  pillText: { fontSize: f(11.5), fontFamily: 'Inter_600SemiBold' },
-  pillTextDesktop: { fontSize: f(11.5, 14) },
-  pillTextActive: { color: '#FFFFFF' },
-  pillTextInactive: { color: '#64748B', fontFamily: 'Inter_500Medium' },
   symbolText: { alignSelf: 'stretch', fontSize: f(12), fontFamily: 'Inter_600SemiBold', color: '#0F172A', textAlign: 'left' },
   symbolTextDesktop: { fontSize: f(12, 15) },
   levelText: { alignSelf: 'stretch', fontSize: f(12), fontFamily: 'Inter_500Medium', color: '#0F172A', textAlign: 'right' },
@@ -346,6 +321,4 @@ const createStyles = (f) => ({
   cmpPriceTextDesktop: { fontSize: f(12, 15) },
   cmpChangeText: { alignSelf: 'stretch', fontSize: f(11), fontFamily: 'Inter_600SemiBold', marginTop: 1, textAlign: 'right' },
   cmpChangeTextDesktop: { fontSize: f(11, 13) },
-  viewMoreBtn: { marginTop: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
-  viewMoreBtnText: { fontSize: f(14, 16), fontFamily: 'Inter_600SemiBold', color: '#0071A9' },
 });

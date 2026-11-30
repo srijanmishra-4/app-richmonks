@@ -1,17 +1,17 @@
 import { useState, useEffect, useCallback, useRef, memo } from 'react';
-import { View, Text, Pressable, Platform } from 'react-native';
+import { Text } from 'react-native';
 import { router } from 'expo-router';
 
 import { socketRequest } from '@/utils/socket';
 import { useRegisterRefresh } from '@/context/RefreshContext';
-import TrendingTable from '@/components/home/TrendingTable';
+import TrendingCard from '@/components/home/TrendingCard';
 import { SymbolLink, SymbolWithLogo, useShowSymbolLogo } from '@/components/SymbolLogo';
 import { openOptionProfile } from '@/utils/stockProfile';
 import { useFluidStyles } from '@/utils/responsive';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 
 // ─── Constants & Configuration ──────────────────────────────────────────────────
 
-const BLUE_ACCENT = '#0071A9';
 const GREEN = '#16A34A';
 const RED = '#DC2626';
 const NEUTRAL = '#64748B';
@@ -78,15 +78,14 @@ function mapOptionRow(item) {
     symbol: item.symbol || '—',
     strike_pr: item.strike_pr,
     key: item.key || '',
-    value: hasValue ? item.value : item.wap,
+    value: hasValue ? item.value : null,
+    wap: item.wap,
     option_price: item.option_price,
     option_price_change: item.option_price_change,
   };
 }
 
-import { useBreakpoint } from '@/hooks/useBreakpoint';
-
-function TrendingOptions() {
+function TrendingOptions({ kindMenu = null }) {
   const { isDesktop } = useBreakpoint();
   const showLogo = useShowSymbolLogo();
   const styles = useFluidStyles(createStyles);
@@ -153,7 +152,6 @@ function TrendingOptions() {
     fetchReport(selectedRef.current);
   };
 
-  const isCallSelected = optionType === 'CE';
   const dynamicKey = rows.find((row) => row?.key)?.key || REPORT_DEFAULT_KEY[selectedReport] || 'WAP';
 
   const handleViewMore = () => {
@@ -166,11 +164,9 @@ function TrendingOptions() {
     });
   };
 
-  // Columns: Report | Symbol | key (level) | CMP
   const columns = [
-    { key: 'report', header: 'Report', flex: 1.3, align: 'left' },
     {
-      key: 'symbol', header: 'Symbol', flex: 0.95, align: 'left', render: (row) => {
+      key: 'symbol', header: 'Symbol', flex: 1.15, align: 'left', lines: 2, render: (row) => {
         if (!row) return null;
         return (
           <SymbolLink label={`Open ${row.symbol} option profile`} onPress={() => openOptionProfile({ symbol: row.symbol, strike: row.strike_pr, optionType })}>
@@ -183,13 +179,7 @@ function TrendingOptions() {
       }
     },
     {
-      key: 'dynamic', header: dynamicKey, flex: 0.82, align: 'right', render: (row) => {
-        if (!row) return null;
-        return <Text style={[styles.wapText, isDesktop && styles.desktopWapText]} numberOfLines={1}>{formatIndianNumber(row.value)}</Text>;
-      }
-    },
-    {
-      key: 'cmp', header: 'CMP', flex: 0.88, align: 'right', render: (row) => {
+      key: 'cmp', header: 'CMP', flex: 0.9, align: 'right', lines: 2, render: (row) => {
         if (!row) return null;
         const pc = formatPriceChange(row.option_price_change);
         const color = pc.startsWith('+') ? GREEN : pc.startsWith('-') ? RED : NEUTRAL;
@@ -201,36 +191,42 @@ function TrendingOptions() {
         );
       }
     },
+    {
+      key: 'wap', header: 'WAP', flex: 0.8, align: 'right', lines: 1, render: (row) => {
+        if (!row) return null;
+        return <Text style={[styles.wapText, isDesktop && styles.desktopWapText]} numberOfLines={1}>{formatIndianNumber(row.wap)}</Text>;
+      }
+    },
+    {
+      key: 'dynamic', header: dynamicKey, flex: 0.9, align: 'right', lines: 1, render: (row) => {
+        if (!row) return null;
+        return <Text style={[styles.wapText, isDesktop && styles.desktopWapText]} numberOfLines={1}>{formatIndianNumber(row.value)}</Text>;
+      }
+    },
   ];
 
-  const getRowData = useCallback((reportId) => {
-    const idx = OPTIONS_REPORTS.findIndex((r) => r.id === reportId);
-    return rows[idx] || null;
-  }, [rows]);
-
   return (
-    <View style={[styles.container, isDesktop && styles.desktopContainer]}>
-      {/* ─── Header: Title & Call/Put Toggle ─────────────────────────────────── */}
-      <View style={styles.headerRow}>
-        <Text style={[styles.title, isDesktop && styles.desktopTitle]}>Trending Options</Text>
-        <View style={styles.toggleRow}>
-          <Pressable onPress={() => handleToggle('CE')} style={[styles.pillBtn, isCallSelected ? styles.pillActive : styles.pillInactive, Platform.OS === 'web' ? { cursor: 'pointer' } : null]} accessibilityRole="button" accessibilityState={{ selected: isCallSelected }} accessibilityLabel="Call Options">
-            <Text style={[styles.pillText, isDesktop && styles.desktopPillText, isCallSelected ? styles.pillTextActive : styles.pillTextInactive]}>Call</Text>
-          </Pressable>
-          <Pressable onPress={() => handleToggle('PE')} style={[styles.pillBtn, !isCallSelected ? styles.pillActive : styles.pillInactive, Platform.OS === 'web' ? { cursor: 'pointer' } : null]} accessibilityRole="button" accessibilityState={{ selected: !isCallSelected }} accessibilityLabel="Put Options">
-            <Text style={[styles.pillText, isDesktop && styles.desktopPillText, !isCallSelected ? styles.pillTextActive : styles.pillTextInactive]}>Put</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* ─── Table ───────────────────────────────────────────────────────────── */}
-      <TrendingTable columns={columns} reports={OPTIONS_REPORTS} selectedReport={selectedReport} onSelectReport={handleSelectReport} getRowData={getRowData} loading={loading} isOption showSymbolLogo={showLogo} />
-
-      {/* ─── View More ───────────────────────────────────────────────────────── */}
-      <Pressable onPress={handleViewMore} style={[styles.viewMoreBtn, Platform.OS === 'web' ? { cursor: 'pointer' } : null]} accessibilityRole="button" accessibilityLabel="View More Trending Options">
-        <Text style={styles.viewMoreBtnText}>View More →</Text>
-      </Pressable>
-    </View>
+    <TrendingCard
+      title="Trending Options"
+      kindMenu={kindMenu}
+      toggle={{
+        value: optionType,
+        onChange: handleToggle,
+        options: [
+          { id: 'CE', label: 'Call', tone: 'accent', accessibilityLabel: 'Call Options' },
+          { id: 'PE', label: 'Put', tone: 'accent', accessibilityLabel: 'Put Options' },
+        ],
+      }}
+      reports={OPTIONS_REPORTS}
+      selectedReport={selectedReport}
+      onSelectReport={handleSelectReport}
+      columns={columns}
+      rows={rows}
+      loading={loading}
+      onViewMore={handleViewMore}
+      viewMoreLabel="View More Trending Options"
+      showSymbolLogo={showLogo}
+    />
   );
 }
 
@@ -239,19 +235,6 @@ export default memo(TrendingOptions);
 // ─── Styles ─────────────────────────────────────────────────────────────────────
 
 const createStyles = (f) => ({
-  container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16, backgroundColor: '#FFFFFF' },
-  desktopContainer: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  title: { fontSize: f(18), fontFamily: 'Inter_700Bold', color: '#0F172A' },
-  desktopTitle: { fontSize: f(17, 23) },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pillBtn: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  pillActive: { backgroundColor: BLUE_ACCENT, borderWidth: 1, borderColor: BLUE_ACCENT },
-  pillInactive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
-  pillText: { fontSize: f(11.5), fontFamily: 'Inter_600SemiBold' },
-  desktopPillText: { fontSize: f(11.5, 14) },
-  pillTextActive: { color: '#FFFFFF' },
-  pillTextInactive: { color: '#64748B', fontFamily: 'Inter_500Medium' },
   symbolText: { alignSelf: 'stretch', fontSize: f(12), fontFamily: 'Inter_600SemiBold', color: '#0F172A', textAlign: 'left' },
   desktopSymbolText: { fontSize: f(12, 15) },
   strikeText: { alignSelf: 'stretch', fontSize: f(10.5), fontFamily: 'Inter_500Medium', color: '#64748B', marginTop: 1, textAlign: 'left' },
@@ -262,6 +245,4 @@ const createStyles = (f) => ({
   desktopCmpPriceText: { fontSize: f(12, 15) },
   cmpChangeText: { alignSelf: 'stretch', fontSize: f(11), fontFamily: 'Inter_600SemiBold', marginTop: 1, textAlign: 'right' },
   desktopCmpChangeText: { fontSize: f(11, 13) },
-  viewMoreBtn: { marginTop: 14, paddingVertical: 12, borderRadius: 10, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
-  viewMoreBtnText: { fontSize: f(14, 16), fontFamily: 'Inter_600SemiBold', color: '#0071A9' },
 });

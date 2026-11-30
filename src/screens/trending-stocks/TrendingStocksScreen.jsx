@@ -14,12 +14,13 @@ const GREEN = '#16A34A';
 const RED = '#DC2626';
 const NEUTRAL = '#64748B';
 
-const COL = { symbol: 1.4, value: 1.15, cmp: 1.05 };
+const COL = { symbol: 1.3, cmp: 1.05, wap: 0.95, value: 1.1 };
 
 const TABLE_COLUMNS = [
   { flex: COL.symbol, align: 'left', lines: 1 },
-  { flex: COL.value, align: 'right', lines: 1 },
   { flex: COL.cmp, align: 'right', lines: 2 },
+  { flex: COL.wap, align: 'right', lines: 1 },
+  { flex: COL.value, align: 'right', lines: 1 },
 ];
 
 const REPORT_TITLES = {
@@ -80,6 +81,7 @@ function normalizeStocks(payload) {
     price_change: item.price_change ?? item.change_percent ?? item.percent_change ?? item.pChange ?? item.change ?? '',
     key: item.key || key || '',
     value: item.value ?? item.level ?? item.val ?? '—',
+    wap: item.wap,
   }));
   return { key, data };
 }
@@ -140,16 +142,21 @@ const TrendingStocksRow = memo(function TrendingStocksRow({ data }) {
           </SymbolWithLogo>
         </SymbolLink>
       </View>
-      <View style={[styles.cell, styles.cellEnd, { flex: COL.value }]}>
-        <Text style={styles.value} numberOfLines={1}>
-          {data?.value == null || data?.value === '' || data?.value === '—' ? '—' : `₹${formatGrouped(data.value)}`}
-        </Text>
-      </View>
       <View style={[styles.cell, styles.cellEnd, { flex: COL.cmp }]}>
         <Text style={styles.price} numberOfLines={1}>
           {data?.price == null || data?.price === '' || data?.price === '—' ? '—' : `₹${formatGrouped(data.price)}`}
         </Text>
         {change ? <Text style={[styles.change, { color }]} numberOfLines={1}>{change}</Text> : null}
+      </View>
+      <View style={[styles.cell, styles.cellEnd, { flex: COL.wap }]}>
+        <Text style={styles.value} numberOfLines={1}>
+          {data?.wap == null || data?.wap === '' || data?.wap === '—' ? '—' : `₹${formatGrouped(data.wap)}`}
+        </Text>
+      </View>
+      <View style={[styles.cell, styles.cellEnd, { flex: COL.value }]}>
+        <Text style={styles.value} numberOfLines={1}>
+          {data?.value == null || data?.value === '' || data?.value === '—' ? '—' : `₹${formatGrouped(data.value)}`}
+        </Text>
       </View>
     </>
   );
@@ -217,21 +224,31 @@ function TrendingStocksScreen() {
         style={styles.cellSymbol}
       />
       <TableHeaderCell
-        label={middleLabel}
-        flex={COL.value}
-        align="right"
-        sortKey="value"
-        getValue={(row) => sortNumber(row?.value)}
-        sort={sort}
-        onSort={onSort}
-        style={styles.headerCell}
-      />
-      <TableHeaderCell
         label="CMP"
         flex={COL.cmp}
         align="right"
         sortKey="price"
         getValue={(row) => sortNumber(row?.price)}
+        sort={sort}
+        onSort={onSort}
+        style={styles.headerCell}
+      />
+      <TableHeaderCell
+        label="WAP"
+        flex={COL.wap}
+        align="right"
+        sortKey="wap"
+        getValue={(row) => sortNumber(row?.wap)}
+        sort={sort}
+        onSort={onSort}
+        style={styles.headerCell}
+      />
+      <TableHeaderCell
+        label={middleLabel}
+        flex={COL.value}
+        align="right"
+        sortKey="value"
+        getValue={(row) => sortNumber(row?.value)}
         sort={sort}
         onSort={onSort}
         style={styles.headerCell}

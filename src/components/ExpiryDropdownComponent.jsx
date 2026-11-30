@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, Modal, Dimensions, Platform, StyleSheet } from 'react-native';
 
 import { ChevronRightIcon } from '@/components/icons/HomeIcons';
@@ -49,12 +49,31 @@ export function useExpiryOptions(withWeekly = false) {
 
 function ExpiryDropdownComponent({ value, onSelect, withWeekly = false, compact = false, large = false, displayLabel }) {
   const anchorRef = useRef(null);
+  const menuRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const styles = useWideStyles(createStyles);
   const options = useExpiryOptions(withWeekly);
   const current = options.find((item) => item.value === value);
   const shown = displayLabel ?? current?.label ?? '—';
+
+  const close = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const onPointerDown = (event) => {
+      const target = event.target;
+      if (nodeContains(menuRef.current, target) || nodeContains(anchorRef.current, target)) return;
+      setOpen(false);
+    };
+    const timer = setTimeout(() => {
+      document.addEventListener('pointerdown', onPointerDown, true);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [open]);
 
   const toggle = useCallback(() => {
     if (open) {
@@ -80,11 +99,22 @@ function ExpiryDropdownComponent({ value, onSelect, withWeekly = false, compact 
           <View style={open ? styles.chevronUp : styles.chevronDown}><ChevronRightIcon size={large ? 12 : compact ? 10 : 12} color={MUTED} /></View>
         </Pressable>
       </View>
-      <Modal visible={open} transparent animationType="none" statusBarTranslucent onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} transparent animationType="none" statusBarTranslucent onRequestClose={close}>
         <View style={styles.menuRoot}>
-          <View collapsable={false} onTouchEnd={() => setOpen(false)} style={[styles.menuBackdrop, { width: Dimensions.get('window').width, height: Dimensions.get('window').height }]} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close expiry menu"
+            onPress={close}
+            style={[styles.menuBackdrop, { width: Dimensions.get('screen').width, height: Dimensions.get('screen').height }]}
+          />
           {anchor ? (
-            <View style={[styles.menu, { left: anchor.left, top: anchor.top, width: anchor.width }]}>
+            <View
+              ref={menuRef}
+              collapsable={false}
+              onTouchEnd={(event) => event.stopPropagation?.()}
+              {...(Platform.OS === 'web' ? { onClick: (event) => event.stopPropagation() } : null)}
+              style={[styles.menu, { left: anchor.left, top: anchor.top, width: anchor.width }]}
+            >
               {options.map((item, index) => {
                 const active = item.value === value;
                 return (
@@ -101,6 +131,11 @@ function ExpiryDropdownComponent({ value, onSelect, withWeekly = false, compact 
   );
 }
 
+function nodeContains(node, target) {
+  if (!node || !target || typeof node.contains !== 'function') return false;
+  return node.contains(target);
+}
+
 export default memo(ExpiryDropdownComponent);
 
 const createStyles = (f, s) => ({
@@ -114,8 +149,8 @@ const createStyles = (f, s) => ({
   chevronDown: { transform: [{ rotate: '90deg' }] },
   chevronUp: { transform: [{ rotate: '-90deg' }] },
   menuRoot: { flex: 1 },
-  menuBackdrop: { ...StyleSheet.absoluteFillObject },
-  menu: { position: 'absolute', backgroundColor: '#FFFFFF', borderRadius: f(8, 10), borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, paddingVertical: f(4, 6), shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 3 },
+  menuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.01)' },
+  menu: { position: 'absolute', zIndex: 2, backgroundColor: '#FFFFFF', borderRadius: f(8, 10), borderWidth: StyleSheet.hairlineWidth, borderColor: BORDER, paddingVertical: f(4, 6), shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 6, elevation: 3 },
   menuItem: { paddingHorizontal: f(10, 14, 12), paddingVertical: f(7, 10, 9) },
   menuItemActive: { backgroundColor: '#F8FAFC' },
   menuTextActive: { color: PRIMARY },

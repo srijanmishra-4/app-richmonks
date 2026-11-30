@@ -14,6 +14,7 @@ import FnoProfitMeter from '@/components/home/FnoProfitMeter';
 import BullVsBearSection from '@/components/home/BullVsBearSection';
 import TrendingStocks from '@/components/home/TrendingStocks';
 import TrendingOptions from '@/components/home/TrendingOptions';
+import TrendingSwitcher from '@/components/home/TrendingSwitcher';
 import MarketSentimenter from '@/components/home/MarketSentimenter';
 import PremiumReports from '@/components/home/PremiumReports';
 import { FnoStatsProvider } from '@/context/FnoStatsContext';
@@ -160,7 +161,7 @@ export default function HomeScreen() {
 
               </View>
 
-              {/* Row 3: Trending Stocks + Trending Options */}
+              {/* Row 3: Trending Future + Trending Options */}
               <View style={[styles.desktopTrendingRow, { gap: spacing.trendingGap }]}>
                 <View style={styles.desktopTrendingCol}>
                   <TrendingStocks />
@@ -182,8 +183,7 @@ export default function HomeScreen() {
                 <FnoProfitMeter />
                 <BullVsBearSection />
               </View>
-              <TrendingStocks />
-              <TrendingOptions />
+              <TrendingSwitcher />
               <MarketSentimenter />
               <PremiumReports />
             </View>

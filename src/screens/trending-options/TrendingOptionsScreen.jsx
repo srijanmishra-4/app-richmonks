@@ -18,7 +18,7 @@ const COL = { symbol: 1.45, tp: 0.9, wap: 1.15, option: 1.15, future: 1.15 };
 
 const TABLE_COLUMNS = [
   { flex: COL.symbol, align: 'left', lines: 2 },
-  { flex: COL.tp, align: 'right', lines: 1 },
+  { flex: COL.tp, align: 'right', lines: 2 },
   { flex: COL.wap, align: 'right', lines: 1 },
   { flex: COL.option, align: 'right', lines: 2 },
   { flex: COL.future, align: 'right', lines: 2 },
@@ -139,6 +139,7 @@ const TrendingOptionsRow = memo(function TrendingOptionsRow({ data, optionType }
       </View>
       <View style={[styles.cell, styles.cellEnd, { flex: COL.tp }]}>
         <Text style={styles.value} numberOfLines={1}>{formatMoney(data?.tp)}</Text>
+        <Text style={styles.wapBelow} numberOfLines={1}>{formatMoney(data?.wap)}</Text>
       </View>
       <View style={[styles.cell, styles.cellEnd, { flex: COL.wap }]}>
         <Text style={styles.value} numberOfLines={1}>{formatMoney(levelValue(data))}</Text>
@@ -218,7 +219,7 @@ function TrendingOptionsScreen() {
         style={styles.cellSymbol}
       />
       <TableHeaderCell
-        label="TP"
+        label={'TP\nWAP'}
         flex={COL.tp}
         align="right"
         sortKey="tp"
@@ -294,6 +295,7 @@ const createStyles = (f) => ({
   symbol: { fontSize: f(11.5, 13.5), lineHeight: f(15, 17), fontFamily: 'Inter_600SemiBold', color: '#0F172A' },
   strike: { fontSize: f(10, 11.5), lineHeight: f(13, 15), fontFamily: 'Inter_400Regular', color: '#64748B', marginTop: 3 },
   value: { fontSize: f(11.5, 13.5), lineHeight: f(15, 17), fontFamily: 'Inter_500Medium', color: '#1E293B', textAlign: 'right' },
+  wapBelow: { fontSize: f(10, 11.5), lineHeight: f(13, 15), fontFamily: 'Inter_500Medium', color: '#64748B', marginTop: 3, textAlign: 'right' },
   price: { fontSize: f(11.5, 13.5), lineHeight: f(15, 17), fontFamily: 'Inter_500Medium', color: '#0F172A', textAlign: 'right' },
   change: { fontSize: f(10, 11.5), lineHeight: f(13, 15), fontFamily: 'Inter_500Medium', marginTop: 3, textAlign: 'right' },
 });
