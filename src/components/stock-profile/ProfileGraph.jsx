@@ -98,7 +98,7 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
   const points = useMemo(() => graphPoints(data), [data]);
 
   // Candlestick socket. Both profiles stay mounted while the other is open and share
-  // REC_CANDLESTICK_GRAPH, so only the visible one may apply a response, and it
+  // REC_CANDLESTICK_GRAPH_V2, so only the visible one may apply a response, and it
   // re-requests its own contract (symbol, call/put, strike, expiry) on focus.
   const shouldFetchCandle = graphMode === 'candle' && !!symbol;
   useFocusEffect(useCallback(() => {
@@ -110,7 +110,7 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
         setCandleData(null);
       }
       const payload = { symbol, option_type: optionType || 'XX', strike_pr: strikePr ?? 0, expiry_state: expiryState || 'near' };
-      socketRequest('GET_CANDLESTICK_GRAPH', payload).then((res) => {
+      socketRequest('GET_CANDLESTICK_GRAPH_V2', payload).then((res) => {
         if (!candleFocused.current) return;
         const parsed = res && typeof res === 'object' && !Array.isArray(res) ? res : null;
         if (parsed) setCandleData(parsed);
@@ -119,7 +119,7 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
     return () => { candleFocused.current = false; };
   }, [shouldFetchCandle, symbol, optionType, strikePr, expiryState]));
 
-  useSocketEvent('REC_CANDLESTICK_GRAPH', (res) => {
+  useSocketEvent('REC_CANDLESTICK_GRAPH_V2', (res) => {
     if (!candleFocused.current || graphMode !== 'candle') return;
     const parsed = readCandleResponse(res);
     if (parsed) setCandleData(parsed);

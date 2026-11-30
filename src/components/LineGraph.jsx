@@ -120,12 +120,18 @@ function formatDateTime(cdate, time, timestamp) {
   return '';
 }
 
+function parsePlotPrice(val) {
+  if (val == null || val === '') return null;
+  const price = parseFloat(String(val).replace(/,/g, ''));
+  return Number.isFinite(price) ? price : null;
+}
+
 function findNearestPointIndex(touchX, points) {
   if (!points || points.length === 0) return -1;
-  if (points.length === 1) return 0;
-  let closestIdx = 0;
+  let closestIdx = -1;
   let minDiff = Infinity;
   for (let i = 0; i < points.length; i++) {
+    if (points[i].empty) continue;
     const diff = Math.abs(points[i].x - touchX);
     if (diff < minDiff) {
       minDiff = diff;
@@ -202,36 +208,42 @@ export default function LineGraph({ data = [], height = 190, flex = false, style
 
   const points = useMemo(() => {
     if (!Array.isArray(data) || data.length === 0 || layout.width <= 0) return [];
-    const valid = data.map((d, index) => {
-      const p = parseFloat(String(d?.price ?? '').replace(/,/g, ''));
-      return { raw: d, index, price: isNaN(p) ? 0 : p };
+    // A row with a time and a null price still owns its slot on the x-axis.
+    // No dot is drawn there. The line is built only from prices that exist.
+    const slots = data.map((d, index) => {
+      const price = parsePlotPrice(d?.price);
+      return { raw: d, index, price, empty: price == null };
     });
 
     let min = Infinity;
     let max = -Infinity;
-    for (let i = 0; i < valid.length; i++) {
-      if (valid[i].price < min) min = valid[i].price;
-      if (valid[i].price > max) max = valid[i].price;
+    let priced = 0;
+    for (let i = 0; i < slots.length; i++) {
+      if (slots[i].empty) continue;
+      priced += 1;
+      if (slots[i].price < min) min = slots[i].price;
+      if (slots[i].price > max) max = slots[i].price;
     }
-    if (!isFinite(min) || !isFinite(max)) {
-      min = 0;
-      max = 0;
-    }
+    if (priced === 0) return [];
+
     const range = max === min ? 0 : max - min;
     const startX = axisLeft + pointGapLeft;
     const endX = layout.width - axisRight - pointGapRight;
     const usableW = Math.max(1, endX - startX);
     const usableH = Math.max(1, plotFloorY - padTop);
-    const n = valid.length;
+    const n = slots.length;
+    const flatY = padTop + usableH / 2;
 
-    return valid.map((item, i) => {
+    return slots.map((item, i) => {
       const x = n === 1 ? layout.width / 2 : startX + (i / (n - 1)) * usableW;
-      const y = n === 1 || range === 0 ? padTop + usableH / 2 : padTop + usableH - ((item.price - min) / range) * usableH;
+      const y = item.empty || priced === 1 || range === 0
+        ? (item.empty ? null : flatY)
+        : padTop + usableH - ((item.price - min) / range) * usableH;
       return {
         ...item,
         x,
         y,
-        color: getPointColor(item.raw),
+        color: item.empty ? '#94A3B8' : getPointColor(item.raw),
       };
     });
   }, [data, layout.width, layout.height, axisLeft, axisRight, padTop, plotFloorY, pointGapLeft, pointGapRight]);
@@ -340,22 +352,23 @@ export default function LineGraph({ data = [], height = 190, flex = false, style
   const gradHeight = Math.max(22, Math.round(usablePlotH * 0.25));
 
   const { linePaths, areaFills } = useMemo(() => {
-    if (!points || points.length < 2) return { linePaths: [], areaFills: [] };
+    const priced = (points || []).filter((pt) => !pt.empty && pt.y != null);
+    if (priced.length < 2) return { linePaths: [], areaFills: [] };
     const paths = [];
     const fills = [];
-    let currentPath = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
-    let currentColor = points[1].color || '#94A3B8';
+    let currentPath = `M ${priced[0].x.toFixed(1)} ${priced[0].y.toFixed(1)}`;
+    let currentColor = priced[1].color || '#94A3B8';
 
-    for (let i = 0; i < points.length - 1; i++) {
-      const p1 = points[i];
-      const p2 = points[i + 1];
+    for (let i = 0; i < priced.length - 1; i++) {
+      const p1 = priced[i];
+      const p2 = priced[i + 1];
       const segColor = p2.color || '#94A3B8';
 
       const gradId = segColor === '#10B981' ? gradGreen : segColor === '#EF4444' ? gradRed : gradNeutral;
       const y1B = Math.min(plotFloorY, p1.y + gradHeight);
       const y2B = Math.min(plotFloorY, p2.y + gradHeight);
       const areaD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)} L ${p2.x.toFixed(1)} ${y2B.toFixed(1)} L ${p1.x.toFixed(1)} ${y1B.toFixed(1)} Z`;
-      fills.push({ d: areaD, gradId, key: `fill-${i}` });
+      fills.push({ d: areaD, gradId, key: `fill-${p2.index}` });
 
       if (segColor === currentColor) {
         currentPath += ` L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
@@ -365,11 +378,13 @@ export default function LineGraph({ data = [], height = 190, flex = false, style
         currentColor = segColor;
       }
     }
-    paths.push({ d: currentPath, stroke: currentColor, key: `path-${points.length - 1}` });
+    paths.push({ d: currentPath, stroke: currentColor, key: 'path-end' });
     return { linePaths: paths, areaFills: fills };
   }, [points, plotFloorY, gradHeight, gradGreen, gradRed, gradNeutral]);
 
-  const selectedPoint = selectedIndex >= 0 && selectedIndex < points.length ? points[selectedIndex] : null;
+  const selectedPoint = selectedIndex >= 0 && selectedIndex < points.length && !points[selectedIndex].empty
+    ? points[selectedIndex]
+    : null;
 
   let tooltipPos = null;
   if (selectedPoint && layout.width > 0) {
@@ -480,7 +495,7 @@ export default function LineGraph({ data = [], height = 190, flex = false, style
           ))}
 
           {/* Dots */}
-          {points.map((pt) => {
+          {points.filter((pt) => !pt.empty && pt.y != null).map((pt) => {
             const isSelected = selectedIndex === pt.index;
             return (
               <G key={`pt-${pt.index}`}>

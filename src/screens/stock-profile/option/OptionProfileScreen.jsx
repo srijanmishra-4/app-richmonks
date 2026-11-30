@@ -68,7 +68,10 @@ function pick(source, fields) {
 function readGraph(res) {
   const payload = unwrap(res);
   if (!payload) return null;
-  return pick(payload, GRAPH_FIELDS);
+  const graph = pick(payload, GRAPH_FIELDS);
+  if (graph.graphData5Days == null && payload.graphData5Day != null) graph.graphData5Days = payload.graphData5Day;
+  if (graph.graphData30Days == null && payload.graphData30Day != null) graph.graphData30Days = payload.graphData30Day;
+  return graph;
 }
 
 export default function OptionProfileScreen() {
@@ -111,7 +114,7 @@ export default function OptionProfileScreen() {
 
   const fetchGraph = useCallback(() => {
     if (!symbol || !strikePrice) return Promise.resolve(null);
-    return socketRequest('GET_LINE_GRAPH', {
+    return socketRequest('GET_LINE_GRAPH_V2', {
       symbol,
       option_type: optionType,
       strike_pr: strikePrice,
@@ -124,7 +127,7 @@ export default function OptionProfileScreen() {
     const next = unwrap(res);
     if (next && (next.data || next.market_status != null || next.expiry_date != null)) setPayload(next);
   });
-  useSocketEvent('REC_LINE_GRAPH', (res) => {
+  useSocketEvent('REC_LINE_GRAPH_V2', (res) => {
     if (!graphFocused.current) return;
     const next = readGraph(res);
     if (next) {

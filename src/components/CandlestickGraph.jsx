@@ -35,6 +35,10 @@ function markCandlestickTouch() {
 
 function safeNum(val) {
   if (val == null || val === '') return null;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed || /^(null|undefined|nan|n\/a|na|-|—)$/i.test(trimmed)) return null;
+  }
   const num = typeof val === 'number' ? val : parseFloat(String(val).replace(/[₹,\s]/g, ''));
   return Number.isFinite(num) ? num : null;
 }
@@ -87,7 +91,9 @@ function formatDateTime(cdate, time) {
 }
 
 const CandleMark = memo(function CandleMark({ c, selected, volumeBottomY }) {
+  // A null OHLCV row keeps its time slot, but it is not a candle.
   if (!c.valid) return null;
+  if (![c.cx, c.bodyTop, c.bodyBottom, c.wickTop, c.wickBottom].every(Number.isFinite)) return null;
   const bodyW = c.candleBodyW;
   const halfBody = bodyW / 2;
   const bodyH = Math.max(1.5, c.bodyBottom - c.bodyTop);
@@ -227,7 +233,10 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
       const low = safeNum(d?.low);
       const close = safeNum(d?.close);
       const volume = safeNum(d?.volume);
-      return { raw: d, index, open, high, low, close, volume, valid: open != null && high != null && low != null && close != null };
+      // Keep the row even when OHLCV is null. Its index still owns a time slot;
+      // `valid` only decides whether a candle is drawn there.
+      const valid = open != null && high != null && low != null && close != null;
+      return { raw: d, index, open, high, low, close, volume, valid };
     });
 
     let priceMin = Infinity, priceMax = -Infinity, volMax = 0;
@@ -255,7 +264,10 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
 
     return parsed.map((item, i) => {
       const cx = padLeft + candleSlotW * i + candleSlotW / 2;
-      if (!item.valid) return { ...item, cx, bodyTop: 0, bodyBottom: 0, wickTop: 0, wickBottom: 0, candleBodyW, wickW, volH: 0, isBullish: false, isBearish: false, isNeutral: true, color: NEUTRAL };
+      if (!item.valid) {
+        const slotY = plotCeilY + usableH / 2;
+        return { ...item, cx, bodyTop: slotY, bodyBottom: slotY, wickTop: slotY, wickBottom: slotY, candleBodyW, wickW, volH: 0, isBullish: false, isBearish: false, isNeutral: true, color: NEUTRAL };
+      }
       const isBullish = item.close > item.open;
       const isBearish = item.close < item.open;
       const isNeutral = !isBullish && !isBearish;
@@ -362,7 +374,11 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
   const selectedCandle = selectedIndex >= 0 && selectedIndex < candles.length ? candles[selectedIndex] : null;
 
   // OHLCV header source
-  const ohlcvSource = selectedCandle && selectedCandle.valid ? { open: selectedCandle.open, high: selectedCandle.high, low: selectedCandle.low, close: selectedCandle.close, volume: selectedCandle.volume, isCandle: true } : { open: safeNum(keyStats?.open), high: safeNum(keyStats?.high), low: safeNum(keyStats?.low), close: safeNum(keyStats?.close), volume: safeNum(keyStats?.volume), isCandle: false };
+  const ohlcvSource = selectedCandle?.valid
+    ? { open: selectedCandle.open, high: selectedCandle.high, low: selectedCandle.low, close: selectedCandle.close, volume: selectedCandle.volume, isCandle: true }
+    : selectedCandle
+      ? { open: null, high: null, low: null, close: null, volume: null, isCandle: false }
+      : { open: safeNum(keyStats?.open), high: safeNum(keyStats?.high), low: safeNum(keyStats?.low), close: safeNum(keyStats?.close), volume: safeNum(keyStats?.volume), isCandle: false };
 
   const dirColor = ohlcvSource.isCandle && ohlcvSource.close != null && ohlcvSource.open != null ? (ohlcvSource.close > ohlcvSource.open ? GREEN : ohlcvSource.close < ohlcvSource.open ? RED : null) : null;
   const ohlcvItems = [
@@ -444,7 +460,7 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
         {selectedCandle && tooltipPos && (
           <View pointerEvents="none" onLayout={onTooltipLayout} style={[styles.tooltipCard, { left: tooltipPos.left, top: tooltipPos.top }]}>
             <View style={styles.tooltipFirstLine}>
-              <Text style={[styles.tooltipPrice, { color: selectedCandle.color }]}>₹{formatPrice(selectedCandle.close)}</Text>
+              <Text style={[styles.tooltipPrice, { color: selectedCandle.valid ? selectedCandle.color : '#64748B' }]}>{selectedCandle.valid ? `₹${formatPrice(selectedCandle.close)}` : '—'}</Text>
             </View>
             <Text style={styles.tooltipDate}>{formatDateTime(selectedCandle.raw?.cdate, selectedCandle.raw?.time)}</Text>
             <View style={[tooltipPos.isBelow ? styles.caretUp : styles.caretDown, { left: tooltipPos.caretLeft }]} />

@@ -108,7 +108,10 @@ function readProfile(res) {
 function readGraph(res) {
   const payload = unwrap(res);
   if (!payload) return null;
-  return pick(payload, GRAPH_FIELDS);
+  const graph = pick(payload, GRAPH_FIELDS);
+  if (graph.graphData5Days == null && payload.graphData5Day != null) graph.graphData5Days = payload.graphData5Day;
+  if (graph.graphData30Days == null && payload.graphData30Day != null) graph.graphData30Days = payload.graphData30Day;
+  return graph;
 }
 
 export default function FuturesProfileScreen() {
@@ -137,7 +140,7 @@ export default function FuturesProfileScreen() {
     [symbol, expiry],
   );
   const fetchGraph = useCallback(
-    () => socketRequest('GET_LINE_GRAPH', { symbol, option_type: 'XX', strike_pr: 0, expiry_state: expiry }),
+    () => socketRequest('GET_LINE_GRAPH_V2', { symbol, option_type: 'XX', strike_pr: 0, expiry_state: expiry }),
     [symbol, expiry],
   );
   const requestKey = `${symbol}|${expiry}`;
@@ -146,7 +149,7 @@ export default function FuturesProfileScreen() {
     const next = readProfile(res);
     if (next) setProfile(next);
   });
-  useSocketEvent('REC_LINE_GRAPH', (res) => {
+  useSocketEvent('REC_LINE_GRAPH_V2', (res) => {
     if (!graphFocused.current) return;
     const next = readGraph(res);
     if (next) {
@@ -161,7 +164,7 @@ export default function FuturesProfileScreen() {
   }, [fetchProfile]);
 
   // The futures screen stays mounted under the option screen, and both listen for
-  // REC_LINE_GRAPH. Ignore responses that arrive while covered, and ask again on
+  // REC_LINE_GRAPH_V2. Ignore responses that arrive while covered, and ask again on
   // return so the chart is rebuilt from this contract instead of the option's data.
   useFocusEffect(useCallback(() => {
     graphFocused.current = true;
