@@ -15,8 +15,12 @@ import { useFluidStyles } from '@/utils/responsive';
 const ACTIVE = '#0071A9';
 const GREEN = '#22C55E';
 const RED = '#EF4444';
-const CHART_HEIGHT = 232;
-const CHART_BOX_HEIGHT = 360;
+// Share of the window height, so the plot scales on web, Android, and iOS.
+// The wide column is the main pane, so it takes a slightly larger share.
+// A floor keeps a short window from collapsing the plot.
+const SCROLL_CHART_RATIO = 0.4;
+const WIDE_CHART_RATIO = 0.45;
+const CHART_MIN_HEIGHT = 200;
 
 const LINE_PERIODS = [
   { key: '1D', label: '1 Day' },
@@ -73,7 +77,8 @@ function readCandleResponse(res) {
 
 function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, optionType, strikePr, expiryState, keyStats, header, watchlistAdded, watchlistDisabled, onWatchlist }) {
   const styles = useFluidStyles(createStyles);
-  const { isLaptop } = useBreakpoint();
+  const { isLaptop, height: viewportHeight } = useBreakpoint();
+  const chartHeight = Math.max(CHART_MIN_HEIGHT, Math.round(viewportHeight * (fill ? WIDE_CHART_RATIO : SCROLL_CHART_RATIO)));
   const [localPeriod, setLocalPeriod] = useState('1D');
   const [chartWidth, setChartWidth] = useState(0);
   const [graphMode, setGraphMode] = useState('line'); // 'line' | 'candle'
@@ -158,16 +163,16 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
     if (fill) {
       const sized = Platform.OS === 'web' && chartWidth > 0 ? { width: chartWidth } : null;
       return (
-        <View style={styles.chartBox} onLayout={onChartBoxLayout}>
+        <View style={[styles.chartBox, { height: chartHeight }]} onLayout={onChartBoxLayout}>
           {isCandle
-            ? <CandlestickGraph flex data={candleSeries} height={CHART_BOX_HEIGHT} style={sized} onCandleSelect={onCandleSelect} />
-            : <LineGraph flex largeTooltip data={points} height={CHART_BOX_HEIGHT} style={sized} />}
+            ? <CandlestickGraph flex data={candleSeries} height={chartHeight} style={sized} onCandleSelect={onCandleSelect} />
+            : <LineGraph flex largeTooltip data={points} height={chartHeight} style={sized} />}
         </View>
       );
     }
     return isCandle
-      ? <CandlestickGraph data={candleSeries} height={CHART_HEIGHT} onCandleSelect={onCandleSelect} />
-      : <LineGraph largeTooltip data={points} height={CHART_HEIGHT} />;
+      ? <CandlestickGraph data={candleSeries} height={chartHeight} onCandleSelect={onCandleSelect} />
+      : <LineGraph largeTooltip data={points} height={chartHeight} />;
   };
 
   // With a header, the OHLCV row only takes its place while a candle is selected.
@@ -290,7 +295,7 @@ const createStyles = (f) => ({
   dockedWrap: { flex: 1, minHeight: 0 },
   graphWide: { marginTop: 8, paddingHorizontal: 0 },
   graphDocked: { marginTop: f(16, 28), paddingHorizontal: 0 },
-  chartBox: { maxWidth: 1100, width: '100%', alignSelf: 'center', height: CHART_BOX_HEIGHT },
+  chartBox: { maxWidth: 1100, width: '100%', alignSelf: 'center' },
   headerHidden: { opacity: 0 },
   ohlcvOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'center', paddingHorizontal: f(16, 24), backgroundColor: '#FFFFFF' },
   ohlcvStandalone: { marginTop: f(12, 16), minHeight: f(26, 32), paddingHorizontal: f(16, 24) },
