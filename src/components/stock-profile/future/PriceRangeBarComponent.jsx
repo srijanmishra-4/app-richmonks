@@ -257,7 +257,7 @@ export default PriceRangeBarComponent;
 const createStyles = (f) => ({
   root: {
     width: '100%',
-    marginTop: f(4, 8),
+    marginTop: -f(8, 10),
     paddingHorizontal: f(16, 24),
   },
   rootSpaced: { marginTop: f(16, 20) },

@@ -4,7 +4,7 @@ import Svg, { Line, Rect } from 'react-native-svg';
 import { useFocusEffect } from 'expo-router';
 
 import LineGraph from '@/components/LineGraph';
-import CandlestickGraph from '@/components/CandlestickGraph';
+import CandlestickGraph, { CandleOhlcvRow } from '@/components/CandlestickGraph';
 import { LineGraphIcon } from '@/components/icons/StockProfileIcons';
 import WatchlistButton from '@/components/stock-profile/WatchlistButton';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -15,8 +15,8 @@ import { useFluidStyles } from '@/utils/responsive';
 const ACTIVE = '#0071A9';
 const GREEN = '#22C55E';
 const RED = '#EF4444';
-const CANDLE_FALLBACK_HEIGHT = 198;
-const CANDLE_FALLBACK_HEIGHT_WIDE = 364;
+const CHART_HEIGHT = 232;
+const CHART_BOX_HEIGHT = 360;
 
 const LINE_PERIODS = [
   { key: '1D', label: '1 Day' },
@@ -76,9 +76,8 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
   const { isLaptop } = useBreakpoint();
   const [localPeriod, setLocalPeriod] = useState('1D');
   const [chartWidth, setChartWidth] = useState(0);
-  const [lineStackHeight, setLineStackHeight] = useState(0);
   const [graphMode, setGraphMode] = useState('line'); // 'line' | 'candle'
-  const [candlePeriod, setCandlePeriod] = useState('1D');
+  const [hoverCandle, setHoverCandle] = useState(null);
   const [candleData, setCandleData] = useState(null);
   const candleFocused = useRef(false);
   const candleKey = useRef('');
@@ -94,7 +93,9 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
   const lineItems = lineSource.map((item) => ({ ...item, label: periodLabel(item.key) }));
   const items = graphMode === 'candle' ? candlePeriods : lineItems;
   const compact = items.length > 3;
-  const selected = graphMode === 'candle' ? candlePeriod : (period || localPeriod);
+  // One day for both charts, so switching between line and candlestick keeps
+  // the period that was already selected instead of reopening on day 1.
+  const selected = period || localPeriod;
   const points = useMemo(() => graphPoints(data), [data]);
 
   // Candlestick socket. Both profiles stay mounted while the other is open and share
@@ -125,7 +126,7 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
     if (parsed) setCandleData(parsed);
   }, graphMode === 'candle');
 
-  const candleMeta = candlePeriods.find((item) => item.key === candlePeriod) ?? candlePeriods[0];
+  const candleMeta = candlePeriods.find((item) => item.key === selected) ?? candlePeriods[0];
   const candleSeries = useMemo(() => {
     const arr = candleData?.[candleMeta.series];
     return Array.isArray(arr) ? arr : [];
@@ -137,55 +138,74 @@ function ProfileGraph({ data, period, onPeriodChange, periods, fill, symbol, opt
   };
 
   const choose = (key) => {
-    if (graphMode === 'candle') {
-      setCandlePeriod(key);
-    } else {
-      if (onPeriodChange) onPeriodChange(key);
-      else setLocalPeriod(key);
-    }
+    if (onPeriodChange) onPeriodChange(key);
+    else setLocalPeriod(key);
   };
 
   const toggleMode = useCallback(() => {
+    setHoverCandle(null);
     setGraphMode((prev) => (prev === 'line' ? 'candle' : 'line'));
   }, []);
 
-  const onLineStackLayout = (event) => {
-    const next = event.nativeEvent.layout.height;
-    if (next > 0) setLineStackHeight((prev) => (prev === next ? prev : next));
-  };
+  const onCandleSelect = useCallback((raw) => setHoverCandle(raw ?? null), []);
 
-  const renderLineGraph = () => {
+  const isCandle = graphMode === 'candle';
+
+  // Both charts share one box so switching modes never moves or resizes the plot.
+  // On web the plot's own onLayout stays at 0 inside the wide flex column, so it
+  // also needs the box's measured pixel width.
+  const renderGraph = () => {
     if (fill) {
+      const sized = Platform.OS === 'web' && chartWidth > 0 ? { width: chartWidth } : null;
       return (
         <View style={styles.chartBox} onLayout={onChartBoxLayout}>
-          <LineGraph flex largeTooltip data={points} height={190} style={Platform.OS === 'web' && chartWidth > 0 ? { width: chartWidth } : null} />
+          {isCandle
+            ? <CandlestickGraph flex data={candleSeries} height={CHART_BOX_HEIGHT} style={sized} onCandleSelect={onCandleSelect} />
+            : <LineGraph flex largeTooltip data={points} height={CHART_BOX_HEIGHT} style={sized} />}
         </View>
       );
     }
-    return <LineGraph largeTooltip data={points} height={190} />;
+    return isCandle
+      ? <CandlestickGraph data={candleSeries} height={CHART_HEIGHT} onCandleSelect={onCandleSelect} />
+      : <LineGraph largeTooltip data={points} height={CHART_HEIGHT} />;
   };
 
-  // The line stack (space above + chart) is the fixed section. The candlestick
-  // fills that same box, so it draws taller while the day selector stays put.
-  const stageHeight = lineStackHeight || (fill ? CANDLE_FALLBACK_HEIGHT_WIDE : CANDLE_FALLBACK_HEIGHT);
-  // The line chart already needs an explicit pixel width here. On web the candle
-  // plot's own onLayout stays at 0 inside this flex column, so the SVG never mounts.
-  const candleSized = fill && chartWidth > 0 ? { width: chartWidth } : null;
+  // With a header, the OHLCV row only takes its place while a candle is selected.
+  // Without one (option profile), the same slot stays reserved in both modes so
+  // the plot and controls never move. Values stay hidden until a candle is picked.
+  const renderHeader = () => {
+    if (!header) {
+      const showOhlcv = isCandle && hoverCandle;
+      return (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden={!showOhlcv}
+          importantForAccessibility={showOhlcv ? 'auto' : 'no-hide-descendants'}
+          style={[styles.ohlcvStandalone, fill ? styles.ohlcvFlush : null, showOhlcv ? null : styles.headerHidden]}
+        >
+          <CandleOhlcvRow candle={hoverCandle} keyStats={keyStats} />
+        </View>
+      );
+    }
+    const showOhlcv = isCandle && hoverCandle;
+    return (
+      <View>
+        <View style={showOhlcv ? styles.headerHidden : null}>{header}</View>
+        {showOhlcv ? (
+          <View pointerEvents="none" style={[styles.ohlcvOverlay, fill ? styles.ohlcvFlush : null]}>
+            <CandleOhlcvRow candle={hoverCandle} />
+          </View>
+        ) : null}
+      </View>
+    );
+  };
 
   return (
     <View style={[fill ? styles.wideWrap : null, docked ? styles.dockedWrap : null]}>
-      {graphMode === 'candle' ? (
-        <View style={[styles.candleStack, fill ? styles.candleStackWide : null, { height: stageHeight }]} onLayout={fill ? onChartBoxLayout : undefined}>
-          <CandlestickGraph data={candleSeries} height={stageHeight} keyStats={keyStats} style={candleSized} />
-        </View>
-      ) : (
-        <View onLayout={onLineStackLayout}>
-          {header}
-          <View style={[styles.graph, fill && !docked ? styles.graphWide : null, docked ? styles.graphDocked : null]}>
-            {renderLineGraph()}
-          </View>
-        </View>
-      )}
+      {renderHeader()}
+      <View style={[styles.graph, fill && !docked ? styles.graphWide : null, docked ? styles.graphDocked : null]}>
+        {renderGraph()}
+      </View>
       <View style={[styles.controls, fill && !docked ? styles.controlsWide : null, docked ? styles.controlsDocked : null]}>
         <View style={[styles.pills, compact ? styles.pillsCompact : null]}>
           {items.map((item) => {
@@ -234,7 +254,7 @@ const createStyles = (f) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: f(12, 16),
-    marginTop: f(16, 20),
+    marginTop: f(20, 24),
     paddingHorizontal: f(16, 24),
   },
   pills: { flexDirection: 'row', alignItems: 'center', gap: f(8, 10), flexShrink: 1 },
@@ -268,11 +288,13 @@ const createStyles = (f) => ({
   },
   wideWrap: { width: '100%', flexGrow: 1, flexShrink: 1, minHeight: 0 },
   dockedWrap: { flex: 1, minHeight: 0 },
-  graphWide: { marginTop: 44, paddingHorizontal: 0 },
+  graphWide: { marginTop: 8, paddingHorizontal: 0 },
   graphDocked: { marginTop: f(16, 28), paddingHorizontal: 0 },
-  chartBox: { maxWidth: 1100, width: '100%', alignSelf: 'center', height: 320, maxHeight: 380 },
-  candleStack: { paddingHorizontal: f(16, 24) },
-  candleStackWide: { paddingHorizontal: 0, maxWidth: 1100, width: '100%', alignSelf: 'center' },
+  chartBox: { maxWidth: 1100, width: '100%', alignSelf: 'center', height: CHART_BOX_HEIGHT },
+  headerHidden: { opacity: 0 },
+  ohlcvOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'center', paddingHorizontal: f(16, 24), backgroundColor: '#FFFFFF' },
+  ohlcvStandalone: { marginTop: f(12, 16), minHeight: f(26, 32), paddingHorizontal: f(16, 24) },
+  ohlcvFlush: { paddingHorizontal: 0 },
   controlsWide: { marginTop: 36, paddingHorizontal: 0 },
   controlsDocked: { marginTop: f(14, 24), paddingHorizontal: 0, flexShrink: 0 },
   pillDocked: { height: f(32, 38), paddingHorizontal: f(6, 10), paddingVertical: 0 },

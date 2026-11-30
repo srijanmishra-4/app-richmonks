@@ -1,6 +1,11 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect, useId } from 'react';
 import { View, Text, StyleSheet, PanResponder, Platform } from 'react-native';
 import Svg, { Path, Circle, Line, G, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle } from 'react-native-reanimated';
+
+import { useChartReveal } from '@/hooks/useChartReveal';
+
+const HALO_RADIUS = 4;
 
 const dismissListeners = new Set();
 export function dismissAllLineGraphTooltips() {
@@ -382,6 +387,25 @@ export default function LineGraph({ data = [], height = 190, flex = false, style
     return { linePaths: paths, areaFills: fills };
   }, [points, plotFloorY, gradHeight, gradGreen, gradRed, gradNeutral]);
 
+  const lastPoint = useMemo(() => {
+    for (let i = points.length - 1; i >= 0; i--) {
+      if (!points[i].empty && points[i].y != null) return points[i];
+    }
+    return null;
+  }, [points]);
+
+  const revealKey = useMemo(() => {
+    const first = Array.isArray(data) ? data[0] : null;
+    return `${first?.cdate}|${first?.time}|${first?.timestamp}|${first?.price}`;
+  }, [data]);
+  const { progress, pulse } = useChartReveal(revealKey, layout.width > 0 && points.length > 0, { pulse: true });
+  const revealWidth = layout.width;
+  const revealStyle = useAnimatedStyle(() => ({ width: progress.value * revealWidth }));
+  const haloStyle = useAnimatedStyle(() => ({
+    opacity: progress.value < 1 ? 0 : 0.32 * (1 - pulse.value),
+    transform: [{ scale: 1 + pulse.value * 2.2 }],
+  }));
+
   const selectedPoint = selectedIndex >= 0 && selectedIndex < points.length && !points[selectedIndex].empty
     ? points[selectedIndex]
     : null;
@@ -464,68 +488,87 @@ export default function LineGraph({ data = [], height = 190, flex = false, style
               strokeDasharray="3 3"
             />
           )}
-
-          {/* Gradient defs for area fills */}
-          <Defs>
-            <SvgGradient id={gradGreen} x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
-              <Stop offset="0" stopColor="#10B981" stopOpacity="0.35" />
-              <Stop offset="0.55" stopColor="#10B981" stopOpacity="0.10" />
-              <Stop offset="1" stopColor="#10B981" stopOpacity="0" />
-            </SvgGradient>
-            <SvgGradient id={gradRed} x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
-              <Stop offset="0" stopColor="#EF4444" stopOpacity="0.35" />
-              <Stop offset="0.55" stopColor="#EF4444" stopOpacity="0.10" />
-              <Stop offset="1" stopColor="#EF4444" stopOpacity="0" />
-            </SvgGradient>
-            <SvgGradient id={gradNeutral} x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
-              <Stop offset="0" stopColor="#94A3B8" stopOpacity="0.22" />
-              <Stop offset="0.55" stopColor="#94A3B8" stopOpacity="0.06" />
-              <Stop offset="1" stopColor="#94A3B8" stopOpacity="0" />
-            </SvgGradient>
-          </Defs>
-
-          {/* Subtle area gradient fills */}
-          {areaFills.map((f) => (
-            <Path key={f.key} d={f.d} fill={`url(#${f.gradId})`} />
-          ))}
-
-          {/* Transitioning colored connecting line segments */}
-          {linePaths.map((p) => (
-            <Path key={p.key} d={p.d} fill="none" stroke={p.stroke} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
-          ))}
-
-          {/* Dots */}
-          {points.filter((pt) => !pt.empty && pt.y != null).map((pt) => {
-            const isSelected = selectedIndex === pt.index;
-            return (
-              <G key={`pt-${pt.index}`}>
-                {isSelected && (
-                  <Circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r={7}
-                    fill={pt.color}
-                    fillOpacity={0.2}
-                    stroke={pt.color}
-                    strokeWidth={1.5}
-                  />
-                )}
-                <Circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={3.2}
-                  fill={pt.color}
-                  stroke="#FFFFFF"
-                  strokeWidth={1}
-                />
-              </G>
-            );
-          })}
         </Svg>
       )}
 
+      {layout.width > 0 && lastPoint && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.halo,
+            { left: lastPoint.x - HALO_RADIUS, top: lastPoint.y - HALO_RADIUS, backgroundColor: lastPoint.color },
+            haloStyle,
+          ]}
+        />
+      )}
+
+      {layout.width > 0 && points.length > 0 && (
+        <Animated.View pointerEvents="none" style={[styles.revealLayer, { height: layout.height }, revealStyle]}>
+          <Svg width={layout.width} height={layout.height}>
+            {/* Gradient defs for area fills */}
+            <Defs>
+              <SvgGradient id={gradGreen} x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+                <Stop offset="0" stopColor="#10B981" stopOpacity="0.35" />
+                <Stop offset="0.55" stopColor="#10B981" stopOpacity="0.10" />
+                <Stop offset="1" stopColor="#10B981" stopOpacity="0" />
+              </SvgGradient>
+              <SvgGradient id={gradRed} x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+                <Stop offset="0" stopColor="#EF4444" stopOpacity="0.35" />
+                <Stop offset="0.55" stopColor="#EF4444" stopOpacity="0.10" />
+                <Stop offset="1" stopColor="#EF4444" stopOpacity="0" />
+              </SvgGradient>
+              <SvgGradient id={gradNeutral} x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox">
+                <Stop offset="0" stopColor="#94A3B8" stopOpacity="0.22" />
+                <Stop offset="0.55" stopColor="#94A3B8" stopOpacity="0.06" />
+                <Stop offset="1" stopColor="#94A3B8" stopOpacity="0" />
+              </SvgGradient>
+            </Defs>
+
+            {/* Subtle area gradient fills */}
+            {areaFills.map((f) => (
+              <Path key={f.key} d={f.d} fill={`url(#${f.gradId})`} />
+            ))}
+
+            {/* Transitioning colored connecting line segments */}
+            {linePaths.map((p) => (
+              <Path key={p.key} d={p.d} fill="none" stroke={p.stroke} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+            ))}
+
+            {/* Dots */}
+            {points.filter((pt) => !pt.empty && pt.y != null).map((pt) => {
+              const isSelected = selectedIndex === pt.index;
+              return (
+                <G key={`pt-${pt.index}`}>
+                  {isSelected && (
+                    <Circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={7}
+                      fill={pt.color}
+                      fillOpacity={0.2}
+                      stroke={pt.color}
+                      strokeWidth={1.5}
+                    />
+                  )}
+                  <Circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={3.2}
+                    fill={pt.color}
+                    stroke="#FFFFFF"
+                    strokeWidth={1}
+                  />
+                </G>
+              );
+            })}
+          </Svg>
+        </Animated.View>
+      )}
+
       {selectedPoint && tooltipPos && (
-        <View
+        <Animated.View
+          entering={FadeIn.duration(160)}
+          exiting={FadeOut.duration(120)}
           pointerEvents="none"
           onLayout={onTooltipLayout}
           style={[styles.tooltipCard, largeTooltip ? styles.tooltipCardLarge : null, { left: tooltipPos.left, top: tooltipPos.top }]}
@@ -541,7 +584,7 @@ export default function LineGraph({ data = [], height = 190, flex = false, style
               { left: tooltipPos.caretLeft },
             ]}
           />
-        </View>
+        </Animated.View>
       )}
     </View>
   );
@@ -556,6 +599,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   flexBox: { flex: 1, minHeight: 0 },
+  revealLayer: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
+  halo: {
+    position: 'absolute',
+    width: HALO_RADIUS * 2,
+    height: HALO_RADIUS * 2,
+    borderRadius: HALO_RADIUS,
+  },
   tooltipCard: {
     position: 'absolute',
     backgroundColor: '#FFFFFF',

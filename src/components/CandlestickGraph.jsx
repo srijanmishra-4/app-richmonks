@@ -1,9 +1,11 @@
 import React, { memo, useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, PanResponder, Platform } from 'react-native';
 import Svg, { Rect, Line, G } from 'react-native-svg';
+import Animated, { Extrapolation, FadeIn, FadeOut, interpolate, useAnimatedStyle } from 'react-native-reanimated';
 
 import { dismissAllLineGraphTooltips } from '@/components/LineGraph';
-import { useFluid, useFluidStyles } from '@/utils/responsive';
+import { useChartReveal } from '@/hooks/useChartReveal';
+import { useFluidStyles } from '@/utils/responsive';
 
 const GREEN = '#10B981';
 const RED = '#EF4444';
@@ -90,24 +92,24 @@ function formatDateTime(cdate, time) {
   return '';
 }
 
-const CandleMark = memo(function CandleMark({ c, selected, volumeBottomY }) {
+const VolumeMark = memo(function VolumeMark({ c, selected, volumeBottomY }) {
+  if (!c.valid || !(c.volH > 0) || !Number.isFinite(c.cx)) return null;
+  const bodyW = c.candleBodyW;
+  return (
+    <Rect x={c.cx - bodyW / 2} y={volumeBottomY - c.volH} width={bodyW} height={c.volH} fill={c.color} fillOpacity={selected ? 0.45 : 0.18} />
+  );
+});
+
+const CandleMark = memo(function CandleMark({ c }) {
   // A null OHLCV row keeps its time slot, but it is not a candle.
   if (!c.valid) return null;
   if (![c.cx, c.bodyTop, c.bodyBottom, c.wickTop, c.wickBottom].every(Number.isFinite)) return null;
   const bodyW = c.candleBodyW;
-  const halfBody = bodyW / 2;
-  const bodyH = Math.max(1.5, c.bodyBottom - c.bodyTop);
-  const radius = bodyW >= 8 ? 1.5 : bodyW >= 4 ? 1 : 0;
+  const bodyH = Math.max(1, c.bodyBottom - c.bodyTop);
   return (
     <G>
       <Line x1={c.cx} y1={c.wickTop} x2={c.cx} y2={c.wickBottom} stroke={c.color} strokeWidth={c.wickW} />
-      <Rect x={c.cx - halfBody} y={c.bodyTop} width={bodyW} height={bodyH} rx={radius} fill={c.color} />
-      {selected && (
-        <Rect x={c.cx - halfBody - 2.5} y={c.bodyTop - 2.5} width={bodyW + 5} height={bodyH + 5} rx={radius + 2} fill="none" stroke={c.color} strokeWidth={1.25} strokeOpacity={0.35} />
-      )}
-      {c.volH > 0 && (
-        <Rect x={c.cx - halfBody} y={volumeBottomY - c.volH} width={bodyW} height={c.volH} rx={Math.min(radius, 1)} fill={c.color} fillOpacity={selected ? 0.6 : 0.28} />
-      )}
+      <Rect x={c.cx - bodyW / 2} y={c.bodyTop} width={bodyW} height={bodyH} fill={c.color} />
     </G>
   );
 });
@@ -129,14 +131,37 @@ function numericWidth(style) {
   return typeof style.width === 'number' && style.width > 0 ? style.width : 0;
 }
 
-export default function CandlestickGraph({ data = [], height = 230, style, onCandleSelect, keyStats, flex = false }) {
-  const f = useFluid();
+// `candle` is the selected raw OHLCV row; without one the row falls back to `keyStats`.
+export function CandleOhlcvRow({ candle, keyStats, style }) {
   const ohlcvStyles = useFluidStyles(createOhlcvStyles);
-  const ohlcvMarginTop = f(16, 22);
-  const ohlcvRowHeight = f(26, 32);
-  const ohlcvMarginBottom = f(6, 8);
-  const ohlcvHeaderHeight = ohlcvMarginTop + ohlcvRowHeight + ohlcvMarginBottom;
-  const chartHeight = Math.max(80, height - ohlcvHeaderHeight);
+  const open = safeNum(candle ? candle.open : keyStats?.open);
+  const high = safeNum(candle ? candle.high : keyStats?.high);
+  const low = safeNum(candle ? candle.low : keyStats?.low);
+  const close = safeNum(candle ? candle.close : keyStats?.close);
+  const volume = safeNum(candle ? candle.volume : keyStats?.volume);
+  const isCandle = Boolean(candle) && open != null && close != null;
+  const dirColor = isCandle ? (close > open ? GREEN : close < open ? RED : null) : null;
+  const items = [
+    { label: 'O', value: formatRupee(open), color: dirColor },
+    { label: 'H', value: formatRupee(high), color: isCandle ? GREEN : null },
+    { label: 'L', value: formatRupee(low), color: isCandle ? RED : null },
+    { label: 'C', value: formatRupee(close), color: dirColor },
+    { label: 'Vol', value: formatVolume(volume), color: null },
+  ];
+  return (
+    <View style={[styles.ohlcvRow, style]}>
+      {items.map((item) => (
+        <Text key={item.label} style={ohlcvStyles.ohlcvItem} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+          <Text style={ohlcvStyles.ohlcvLabel}>{item.label}: </Text>
+          <Text style={[ohlcvStyles.ohlcvValue, item.color ? { color: item.color } : null]}>{item.value}</Text>
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+export default function CandlestickGraph({ data = [], height = 230, style, onCandleSelect, flex = false }) {
+  const chartHeight = Math.max(80, height);
   const styleWidth = numericWidth(style);
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -211,19 +236,21 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
     if (tw > 0 && th > 0) setTooltipSize((prev) => (prev.width !== tw || prev.height !== th ? { width: tw, height: th } : prev));
   }, []);
 
-  const padLeft = 2;
-  const padRight = 2;
-  const padTop = 10;
-  const padBottom = 2;
-  const volumeHeight = 34;
-  const volumeGap = 12;
+  // Same frame as LineGraph so switching modes keeps the plot in place.
+  const axisLeft = 6;
+  const axisRight = 6;
+  const padLeft = axisLeft + 12;
+  const padRight = axisRight + 8;
+  const padTop = 26;
+  const padBottom = 22;
+  const xAxisGap = 12;
   const plotWidth = layout.width > 0 ? layout.width : styleWidth;
   const plotHeight = layout.height > 0 ? layout.height : chartHeight;
-  const axisBottomY = plotHeight - padBottom;
+  const axisBottomY = plotHeight - padBottom + 2;
   const volumeBottomY = axisBottomY - 1;
-  const volumeTopY = volumeBottomY - volumeHeight;
-  const plotFloorY = volumeTopY - volumeGap;
+  const plotFloorY = axisBottomY - xAxisGap;
   const plotCeilY = padTop;
+  const volumeHeight = Math.max(12, Math.min(44, (plotFloorY - plotCeilY) * 0.3));
 
   const candles = useMemo(() => {
     if (!Array.isArray(data) || data.length === 0 || plotWidth <= 0 || plotHeight <= 0) return [];
@@ -239,31 +266,44 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
       return { raw: d, index, open, high, low, close, volume, valid };
     });
 
+    // Scale to the closes, which is the price the line chart plots, so the
+    // candle bodies trace the same shape. Wicks outside that range stop at the frame.
     let priceMin = Infinity, priceMax = -Infinity, volMax = 0;
     for (let i = 0; i < parsed.length; i++) {
       if (!parsed[i].valid) continue;
-      if (parsed[i].low < priceMin) priceMin = parsed[i].low;
-      if (parsed[i].high > priceMax) priceMax = parsed[i].high;
+      if (parsed[i].close < priceMin) priceMin = parsed[i].close;
+      if (parsed[i].close > priceMax) priceMax = parsed[i].close;
       if (parsed[i].volume != null && parsed[i].volume > volMax) volMax = parsed[i].volume;
     }
+    if (priceMax === priceMin || !isFinite(priceMin) || !isFinite(priceMax)) {
+      priceMin = Infinity;
+      priceMax = -Infinity;
+      for (let i = 0; i < parsed.length; i++) {
+        if (!parsed[i].valid) continue;
+        if (parsed[i].low < priceMin) priceMin = parsed[i].low;
+        if (parsed[i].high > priceMax) priceMax = parsed[i].high;
+      }
+    }
     if (!isFinite(priceMin) || !isFinite(priceMax)) { priceMin = 0; priceMax = 0; }
-    const pricePad = (priceMax - priceMin) * 0.04;
-    priceMin -= pricePad;
-    priceMax += pricePad;
 
-    const priceRange = priceMax === priceMin ? 1 : priceMax - priceMin;
+    const priceRange = priceMax - priceMin;
     const usableH = Math.max(1, plotFloorY - plotCeilY);
     const n = parsed.length;
-    const totalWidth = plotWidth - padLeft - padRight;
-    const candleSlotW = Math.max(1, totalWidth / n);
-    const candleBodyW = candleSlotW >= 4 ? Math.min(candleSlotW * 0.74, 18) : Math.max(1, candleSlotW * 0.8);
-    const wickW = candleBodyW >= 8 ? 1.25 : 1;
+    const startX = padLeft;
+    const endX = plotWidth - padRight;
+    const usableW = Math.max(1, endX - startX);
+    const candleSlotW = n > 1 ? usableW / (n - 1) : usableW;
+    const candleBodyW = candleSlotW >= 3 ? Math.min(candleSlotW * 0.6, 7) : Math.max(1, candleSlotW * 0.7);
+    const wickW = 1;
 
-    const priceToY = (price) => plotCeilY + usableH - ((price - priceMin) / priceRange) * usableH;
+    const priceToY = (price) => priceRange === 0
+      ? plotCeilY + usableH / 2
+      : plotCeilY + usableH - ((price - priceMin) / priceRange) * usableH;
+    const clampY = (y) => Math.min(plotFloorY, Math.max(plotCeilY, y));
     const volToH = (vol) => volMax > 0 && vol != null ? Math.max(1, (vol / volMax) * volumeHeight) : 0;
 
     return parsed.map((item, i) => {
-      const cx = padLeft + candleSlotW * i + candleSlotW / 2;
+      const cx = n === 1 ? plotWidth / 2 : startX + (i / (n - 1)) * usableW;
       if (!item.valid) {
         const slotY = plotCeilY + usableH / 2;
         return { ...item, cx, bodyTop: slotY, bodyBottom: slotY, wickTop: slotY, wickBottom: slotY, candleBodyW, wickW, volH: 0, isBullish: false, isBearish: false, isNeutral: true, color: NEUTRAL };
@@ -272,11 +312,11 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
       const isBearish = item.close < item.open;
       const isNeutral = !isBullish && !isBearish;
       const color = isBullish ? GREEN : isBearish ? RED : NEUTRAL;
-      const bodyTop = priceToY(Math.max(item.open, item.close));
-      const bodyBottom = priceToY(Math.min(item.open, item.close));
-      const bodyH = Math.max(1.5, bodyBottom - bodyTop);
-      const wickTop = priceToY(item.high);
-      const wickBottom = priceToY(item.low);
+      const bodyTop = clampY(priceToY(Math.max(item.open, item.close)));
+      const bodyBottom = clampY(priceToY(Math.min(item.open, item.close)));
+      const bodyH = Math.max(1, bodyBottom - bodyTop);
+      const wickTop = clampY(priceToY(item.high));
+      const wickBottom = clampY(priceToY(item.low));
       const volH = volToH(item.volume);
       return { ...item, cx, bodyTop, bodyBottom: bodyTop + bodyH, wickTop, wickBottom, candleBodyW, wickW, volH, isBullish, isBearish, isNeutral, color };
     });
@@ -371,25 +411,20 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
     if (Platform.OS === 'web') clearSelection();
   }, [clearSelection]);
 
+  const revealKey = useMemo(() => {
+    const first = Array.isArray(data) ? data[0] : null;
+    return `${first?.cdate}|${first?.time}|${first?.open}`;
+  }, [data]);
+  const { progress } = useChartReveal(revealKey, plotWidth > 0 && plotHeight > 0 && candles.length > 0);
+  const revealWidth = plotWidth;
+  const revealStyle = useAnimatedStyle(() => ({ width: progress.value * revealWidth }));
+  const volumeRise = volumeHeight;
+  const volumeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.7], [0, 1], Extrapolation.CLAMP),
+    transform: [{ translateY: interpolate(progress.value, [0, 0.7], [volumeRise, 0], Extrapolation.CLAMP) }],
+  }));
+
   const selectedCandle = selectedIndex >= 0 && selectedIndex < candles.length ? candles[selectedIndex] : null;
-
-  // OHLCV header source
-  const ohlcvSource = selectedCandle?.valid
-    ? { open: selectedCandle.open, high: selectedCandle.high, low: selectedCandle.low, close: selectedCandle.close, volume: selectedCandle.volume, isCandle: true }
-    : selectedCandle
-      ? { open: null, high: null, low: null, close: null, volume: null, isCandle: false }
-      : { open: safeNum(keyStats?.open), high: safeNum(keyStats?.high), low: safeNum(keyStats?.low), close: safeNum(keyStats?.close), volume: safeNum(keyStats?.volume), isCandle: false };
-
-  const dirColor = ohlcvSource.isCandle && ohlcvSource.close != null && ohlcvSource.open != null ? (ohlcvSource.close > ohlcvSource.open ? GREEN : ohlcvSource.close < ohlcvSource.open ? RED : null) : null;
-  const ohlcvItems = [
-    { label: 'O', value: formatRupee(ohlcvSource.open), color: dirColor },
-    { label: 'H', value: formatRupee(ohlcvSource.high), color: ohlcvSource.isCandle ? GREEN : null },
-    { label: 'L', value: formatRupee(ohlcvSource.low), color: ohlcvSource.isCandle ? RED : null },
-    { label: 'C', value: formatRupee(ohlcvSource.close), color: dirColor },
-    { label: 'Vol', value: formatVolume(ohlcvSource.volume), color: null },
-  ];
-
-  const gridLines = [0, 1, 2, 3].map((i) => plotCeilY + ((plotFloorY - plotCeilY) * i) / 3);
 
   // Tooltip position
   let tooltipPos = null;
@@ -414,17 +449,6 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
 
   return (
     <View style={[styles.wrapper, flex ? styles.flexBox : null, style]}>
-      {/* OHLCV Header */}
-      <View style={[styles.ohlcvRow, { marginTop: ohlcvMarginTop, height: ohlcvRowHeight, marginBottom: ohlcvMarginBottom }]}>
-        {ohlcvItems.map((item) => (
-          <Text key={item.label} style={ohlcvStyles.ohlcvItem} numberOfLines={1} maxFontSizeMultiplier={1.1}>
-            <Text style={ohlcvStyles.ohlcvLabel}>{item.label}: </Text>
-            <Text style={[ohlcvStyles.ohlcvValue, item.color ? { color: item.color } : null]}>{item.value}</Text>
-          </Text>
-        ))}
-      </View>
-
-      {/* Graph Area */}
       <View
         ref={containerRef}
         style={[styles.container, plotStyle, styleWidth > 0 ? { width: styleWidth } : null]}
@@ -439,32 +463,52 @@ export default function CandlestickGraph({ data = [], height = 230, style, onCan
         onPointerLeave={handlePointerLeave}
       >
         {plotWidth > 0 && plotHeight > 0 && candles.length > 0 && (
-          <Svg width={plotWidth} height={plotHeight} style={StyleSheet.absoluteFill}>
-            {gridLines.map((y, i) => (
-              <Line key={`g-${i}`} x1={0} y1={y} x2={plotWidth} y2={y} stroke="#EEF2F6" strokeWidth={1} strokeDasharray="3 4" />
-            ))}
-            <Line x1={0} y1={axisBottomY} x2={plotWidth} y2={axisBottomY} stroke="#E2E8F0" strokeWidth={1} />
+          <>
+            <Svg width={plotWidth} height={plotHeight} style={StyleSheet.absoluteFill}>
+              <Line x1={axisLeft} y1={padTop - 4} x2={axisLeft} y2={axisBottomY} stroke="#E2E8F0" strokeWidth={1} />
+              <Line x1={axisLeft} y1={axisBottomY} x2={plotWidth - axisRight} y2={axisBottomY} stroke="#E2E8F0" strokeWidth={1} />
 
-            {/* Selected crosshair */}
-            {selectedCandle && (
-              <Line x1={selectedCandle.cx} y1={0} x2={selectedCandle.cx} y2={axisBottomY} stroke="#94A3B8" strokeWidth={1} strokeDasharray="3 3" strokeOpacity={0.7} />
-            )}
+              {selectedCandle && (
+                <Line x1={selectedCandle.cx} y1={padTop - 4} x2={selectedCandle.cx} y2={axisBottomY} stroke="#CBD5E1" strokeWidth={1} strokeDasharray="3 3" />
+              )}
+            </Svg>
 
-            {candles.map((c) => (
-              <CandleMark key={`c-${c.index}`} c={c} selected={selectedIndex === c.index} volumeBottomY={volumeBottomY} />
-            ))}
-          </Svg>
+            {/* Clipped at the baseline so bars rise out of the axis rather than below it. */}
+            <View pointerEvents="none" style={[styles.layer, { width: plotWidth, height: volumeBottomY }]}>
+              <Animated.View style={volumeStyle}>
+                <Svg width={plotWidth} height={plotHeight}>
+                  {candles.map((c) => (
+                    <VolumeMark key={`v-${c.index}`} c={c} selected={selectedIndex === c.index} volumeBottomY={volumeBottomY} />
+                  ))}
+                </Svg>
+              </Animated.View>
+            </View>
+
+            <Animated.View pointerEvents="none" style={[styles.layer, { height: plotHeight }, revealStyle]}>
+              <Svg width={plotWidth} height={plotHeight}>
+                {candles.map((c) => (
+                  <CandleMark key={`c-${c.index}`} c={c} />
+                ))}
+              </Svg>
+            </Animated.View>
+          </>
         )}
 
         {/* Tooltip */}
         {selectedCandle && tooltipPos && (
-          <View pointerEvents="none" onLayout={onTooltipLayout} style={[styles.tooltipCard, { left: tooltipPos.left, top: tooltipPos.top }]}>
+          <Animated.View
+            entering={FadeIn.duration(160)}
+            exiting={FadeOut.duration(120)}
+            pointerEvents="none"
+            onLayout={onTooltipLayout}
+            style={[styles.tooltipCard, { left: tooltipPos.left, top: tooltipPos.top }]}
+          >
             <View style={styles.tooltipFirstLine}>
               <Text style={[styles.tooltipPrice, { color: selectedCandle.valid ? selectedCandle.color : '#64748B' }]}>{selectedCandle.valid ? `₹${formatPrice(selectedCandle.close)}` : '—'}</Text>
             </View>
             <Text style={styles.tooltipDate}>{formatDateTime(selectedCandle.raw?.cdate, selectedCandle.raw?.time)}</Text>
             <View style={[tooltipPos.isBelow ? styles.caretUp : styles.caretDown, { left: tooltipPos.caretLeft }]} />
-          </View>
+          </Animated.View>
         )}
       </View>
     </View>
@@ -480,8 +524,9 @@ const createOhlcvStyles = (f) => ({
 const styles = StyleSheet.create({
   wrapper: { width: '100%' },
   flexBox: { flex: 1, minHeight: 0, width: '100%' },
-  ohlcvRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#EEF2F6' },
+  ohlcvRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   container: { width: '100%', position: 'relative', overflow: 'hidden' },
+  layer: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
   tooltipCard: {
     position: 'absolute',
     backgroundColor: '#FFFFFF',
