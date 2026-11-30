@@ -10,7 +10,7 @@ import { RMLoaderOverlay } from '@/components/RMLoader/RMLoader';
 import { authApi } from '@/utils/api';
 import { hasOtpSession } from '@/utils/otpSession';
 
-const bgMobile2 = require('@/assets/rm-bg-mobile-2.png');
+const bgMobile2 = require('@/assets/splash-bg-mobile.png');
 const bgWeb = require('@/assets/login-bg-web-2.png');
 const rmIcon = require('@/assets/icon.png');
 
@@ -371,7 +371,7 @@ export default function OtpScreen() {
     <View style={{ flex: 1, backgroundColor: '#D6EAF8' }}>
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <View style={{ flex: 1, paddingBottom: bottomLift }} onLayout={onRootLayout}>
-          {/* Hero: rm-bg-mobile-2 with RM icon centered */}
+          {/* Hero: splash artwork with the RM icon centered */}
           <View style={{ flex: 1, overflow: 'hidden', backgroundColor: '#D6EAF8' }} onLayout={onHeroLayout}>
             <Image
               source={bgMobile2}

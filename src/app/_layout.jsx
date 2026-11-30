@@ -10,7 +10,7 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import BrandSplash from '@/screens/splash/SplashScreen';
 import '../global.css';
 
-const SPLASH_MIN_MS = 1800;
+const SPLASH_MIN_MS = 1500;
 
 // Dev-only warning from expo-router's NavigationContainer: the async initial-URL lookup of a discarded
 // first render resolves after the committed render has mounted. The committed render handles the link.
@@ -77,7 +77,7 @@ function RootNavigator({ fontsReady }) {
       )}
       {!ready && (
         <View style={styles.splash}>
-          <BrandSplash fontsReady={fontsReady} onReady={() => SplashScreen.hide()} />
+          <BrandSplash onReady={() => SplashScreen.hide()} />
         </View>
       )}
     </SafeAreaProvider>
@@ -86,5 +86,5 @@ function RootNavigator({ fontsReady }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  splash: { ...StyleSheet.absoluteFillObject, zIndex: 1 },
+  splash: { ...StyleSheet.absoluteFillObject, zIndex: 1, overflow: 'hidden' },
 });

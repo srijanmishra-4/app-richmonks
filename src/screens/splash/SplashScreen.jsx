@@ -1,10 +1,25 @@
 import { useEffect } from 'react';
-import { View, Text, Image, ImageBackground, useWindowDimensions } from 'react-native';
+import { Platform, View, Image, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { Easing, cancelAnimation, interpolate, interpolateColor, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-const bgMobile2 = require('@/assets/rm-bg-mobile-2.png');
-const rmIcon = require('@/assets/icon.png');
+import { BREAKPOINTS } from '@/constants/breakpoints';
+
+const bgWeb = require('@/assets/splash-bg-web.png');
+const bgMobile = require('@/assets/splash-bg-mobile.png');
+const logoMark = require('@/assets/logo.png');
+
+// Wordmark is 500×189. Widescreen web uses the landscape art; phones, narrow
+// browser windows, and the iOS/Android apps use the portrait art.
+const LOGO_RATIO = 189 / 500;
+const MOBILE_ART = { width: 941, height: 1672 };
+const BG = '#D1EEFC';
+
+// Scale the portrait art so both sides stay inside the screen.
+function fitInside(boxWidth, boxHeight, artWidth, artHeight) {
+  const scale = Math.min(boxWidth / artWidth, boxHeight / artHeight);
+  return { width: artWidth * scale, height: artHeight * scale };
+}
 
 const DOT_ACTIVE = '#1A8CF0';
 const DOT_IDLE = '#B8DDF8';
@@ -22,33 +37,36 @@ function Dot({ index, progress, size }) {
   return <Animated.View style={[{ width: size, height: size, borderRadius: size / 2 }, style]} />;
 }
 
-export default function SplashScreen({ fontsReady, onReady }) {
+export default function SplashScreen({ onReady }) {
   const { width, height } = useWindowDimensions();
   const progress = useSharedValue(0);
+  const wideWeb = Platform.OS === 'web' && width >= BREAKPOINTS.lg;
 
   useEffect(() => {
     progress.value = withRepeat(withTiming(DOT_COUNT, { duration: STEP_MS * DOT_COUNT, easing: Easing.linear }), -1, false);
     return () => cancelAnimation(progress);
   }, [progress]);
 
-  // Sizes derive from the 9:16 artwork width so the composition holds on any screen.
-  const u = Math.min(width, height * 0.5625, 480);
-  const logo = u * 0.35;
-  const fontSize = Math.max(14, u * 0.04);
-  const dot = u * 0.036;
+  const logoWidth = wideWeb ? Math.min(width * 0.32, 520) : Math.min(width * 0.78, 340);
+  const dot = Math.max(8, Math.min(width, height) * 0.018);
+  const mobileArt = fitInside(width, height, MOBILE_ART.width, MOBILE_ART.height);
 
   return (
-    <ImageBackground source={bgMobile2} resizeMode="cover" onLoadEnd={onReady} style={{ flex: 1, backgroundColor: '#DCEFFB' }}>
+    <View style={{ flex: 1, width, height, backgroundColor: BG, overflow: 'hidden' }}>
       <StatusBar style="dark" />
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: height * 0.11 }}>
-        <Image source={rmIcon} resizeMode="contain" style={{ width: logo, height: logo }} />
-        <Text style={{ marginTop: -u * 0.054, fontSize, lineHeight: fontSize * 1.3, color: '#2B4A6F', letterSpacing: 0.3, fontFamily: fontsReady ? 'Inter_500Medium' : undefined, fontWeight: fontsReady ? undefined : '500' }}>
-          Trust  Trade  Earn
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: u * 0.03, marginTop: u * 0.033 }} accessibilityRole="progressbar" accessibilityLabel="Loading">
+      {wideWeb ? (
+        <Image source={bgWeb} resizeMode="cover" onLoadEnd={onReady} style={{ position: 'absolute', top: 0, left: 0, width, height }} />
+      ) : (
+        <View style={{ position: 'absolute', top: 0, left: 0, width, height, alignItems: 'center', justifyContent: 'center' }}>
+          <Image source={bgMobile} resizeMode="contain" onLoadEnd={onReady} style={mobileArt} />
+        </View>
+      )}
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Image source={logoMark} resizeMode="contain" accessibilityLabel="RichMonks" style={{ width: logoWidth, height: logoWidth * LOGO_RATIO }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: dot * 0.9, marginTop: logoWidth * 0.12 }} accessibilityRole="progressbar" accessibilityLabel="Loading">
           {Array.from({ length: DOT_COUNT }, (_, i) => <Dot key={i} index={i} progress={progress} size={dot} />)}
         </View>
       </View>
-    </ImageBackground>
+    </View>
   );
 }
