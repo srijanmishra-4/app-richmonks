@@ -7,6 +7,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import BrandSplash from '@/screens/splash/SplashScreen';
 import '../global.css';
 
@@ -36,6 +37,10 @@ export default function RootLayout() {
 
 function RootNavigator({ fontsReady }) {
   const { isAuthenticated, isLoading } = useAuth();
+  const { isDesktop } = useBreakpoint();
+  // On a wide browser the profile route stays transparent so the page underneath
+  // remains visible and the profile layout can draw a narrow side panel.
+  const webProfileSideNav = Platform.OS === 'web' && isDesktop;
   const [minShown, setMinShown] = useState(false);
   const ready = fontsReady && !isLoading && minShown;
 
@@ -68,7 +73,14 @@ function RootNavigator({ fontsReady }) {
           {/* Without redirectTo, a failed guard redirects to the group path itself ("/(auth)"), which matches no screen. */}
           <Stack.Protected guard={!sessionReady || isAuthenticated} redirectTo="/login">
             <Stack.Screen name="(app)" />
-            <Stack.Screen name="user-profile" />
+            <Stack.Screen
+              name="user-profile"
+              options={webProfileSideNav ? {
+                presentation: 'transparentModal',
+                animation: 'none',
+                contentStyle: { backgroundColor: 'transparent' },
+              } : undefined}
+            />
           </Stack.Protected>
           <Stack.Protected guard={!sessionReady || !isAuthenticated} redirectTo="/home">
             <Stack.Screen name="(auth)" />
