@@ -121,7 +121,7 @@ function IndicesOptionReportScreen() {
     return [...rawRows].sort((a, b) => (Number(a?.strike) || 0) - (Number(b?.strike) || 0));
   }, [rawRows]);
 
-  const { value: strengthFilter, onChange: setStrengthFilter } = useCallPutStrengthFilter(rows);
+  const { value: strengthFilter, onChange: setStrengthFilter, rows: visibleRows, limitRows } = useCallPutStrengthFilter(rows);
 
   const cdate = result?.cdate ?? '';
 
@@ -136,7 +136,7 @@ function IndicesOptionReportScreen() {
         <CallPutStrongWeakFilterButton value={strengthFilter} onChange={setStrengthFilter} withNeutral={false} style={styles.filterButton} />
       </View>
       <View style={styles.table}>
-        <IndicesOptionTable data={rows} filter={strengthFilter} loading={loading} symbol={symbol} expiry={expiry} onPositioned={handlePositioned} emptyText={error ? 'Failed to load report. Please try again.' : 'No data to show'} />
+        <IndicesOptionTable data={visibleRows} filter={strengthFilter} filterPending={limitRows} loading={loading} symbol={symbol} expiry={expiry} futurePrice={result?.data?.future_price} futurePriceChg={result?.data?.future_price_chg} onPositioned={handlePositioned} emptyText={error ? 'Failed to load report. Please try again.' : 'No data to show'} />
       </View>
     </View>
   );

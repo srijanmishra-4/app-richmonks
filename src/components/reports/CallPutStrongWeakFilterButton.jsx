@@ -7,11 +7,18 @@ export const CALL_PUT_FILTER_OPTIONS = ['Strong Call', 'Strong Put', 'Weak Call'
 const INITIAL_ROWS = 10;
 const EMPTY_ROWS = [];
 
+function remarkIs(value, tone) {
+  const key = String(value ?? '').trim().toLowerCase();
+  if (tone === 'strong') return key === 's' || key === 'strong';
+  if (tone === 'weak') return key === 'w' || key === 'weak';
+  return false;
+}
+
 const MATCHERS = {
-  'Strong Call': (r) => r?.call_remark === 'Strong',
-  'Strong Put': (r) => r?.put_remark === 'Strong',
-  'Weak Call': (r) => r?.call_remark === 'Weak',
-  'Weak Put': (r) => r?.put_remark === 'Weak',
+  'Strong Call': (r) => remarkIs(r?.call_remark, 'strong'),
+  'Strong Put': (r) => remarkIs(r?.put_remark, 'strong'),
+  'Weak Call': (r) => remarkIs(r?.call_remark, 'weak'),
+  'Weak Put': (r) => remarkIs(r?.put_remark, 'weak'),
   Neutral: (r) => r?.call_remark == null || r?.put_remark == null,
 };
 
