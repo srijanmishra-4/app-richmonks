@@ -1,29 +1,86 @@
-import { memo } from 'react';
-import { View, Text, Pressable, Platform } from 'react-native';
+import { createContext, memo, useCallback, useContext, useMemo, useState } from 'react';
+import { Platform, View, Text, Pressable, useWindowDimensions } from 'react-native';
 
 import { SymbolLink, SymbolWithLogo, useShowReportSymbolLogo } from '@/components/SymbolLogo';
+import { BREAKPOINTS } from '@/constants/breakpoints';
 import { openFutureProfile } from '@/utils/stockProfile';
-import { useFluidStyles } from '@/utils/responsive';
+import { fluidFor, useFluidStyles } from '@/utils/responsive';
 
 const GREEN = '#16A34A';
 const RED = '#DC2626';
 const NEUTRAL = '#64748B';
 
-export const COL = {
-  symbol: 1.55,
-  chg5: 0.82,
-  addition: 1.18,
-  rank: 0.48,
-  pcr: 0.62,
+// Width of the text itself. Spare row width is shared as equal gutters on the
+// numeric columns, on the phone and on web, so the symbol cell can't open a hole.
+const NEED = {
+  symbol: 128,
+  symbolLogo: 206,
+  chg5: 58,
+  addition: 112,
+  rank: 46,
+  score: 44,
 };
 
-export const MASTER_REPORT_COLUMNS = [
-  { flex: COL.symbol, align: 'left', lines: 2, bars: ['72%', '84%'] },
-  { flex: COL.chg5, align: 'right', lines: 1 },
-  { flex: COL.addition, align: 'right', lines: 2 },
-  { flex: COL.rank, align: 'right', lines: 1 },
-  { flex: COL.pcr, align: 'right', lines: 1 },
-];
+const TableWidthContext = createContext(0);
+const scopeStyle = { flex: 1, minHeight: 0 };
+
+export function MasterReportTableScope({ children }) {
+  const [width, setWidth] = useState(0);
+  const onLayout = useCallback((event) => {
+    const next = Math.round(event.nativeEvent.layout.width);
+    setWidth((prev) => (prev === next ? prev : next));
+  }, []);
+  return (
+    <TableWidthContext.Provider value={width}>
+      <View style={scopeStyle} onLayout={onLayout}>{children}</View>
+    </TableWidthContext.Provider>
+  );
+}
+
+function outerWidth(windowWidth, tableWidth) {
+  if (tableWidth > 0) return tableWidth;
+  const inDrawer = windowWidth >= BREAKPOINTS.lg && !(Platform.OS === 'ios' && Platform.isPad);
+  return inDrawer ? Math.min(windowWidth * 0.6, 750) : windowWidth;
+}
+
+function masterColumnFlex(windowWidth, tableWidth, showLogo) {
+  const f = fluidFor(windowWidth);
+  const inset = f(8, 20) * 2 + f(8, 16) * 2;
+  const content = Math.max(260, outerWidth(windowWidth, tableWidth) - inset);
+  const symbol = showLogo ? NEED.symbolLogo : NEED.symbol;
+  const base = symbol + NEED.chg5 + NEED.addition + NEED.rank + NEED.score;
+  // Keep the 5-day column at the width of the percentage. Spare space goes to
+  // rank, score, and the addition figures so it doesn't open a gap after the symbol.
+  const gap = Math.max(0, content - base) / 3;
+  return {
+    symbol,
+    chg5: NEED.chg5,
+    rank: NEED.rank + gap,
+    score: NEED.score + gap,
+    addition: NEED.addition + gap,
+  };
+}
+
+export function useMasterReportColumns() {
+  const { width } = useWindowDimensions();
+  const tableWidth = useContext(TableWidthContext);
+  const showLogo = useShowReportSymbolLogo();
+  return useMemo(() => {
+    const flex = masterColumnFlex(width, tableWidth, showLogo);
+    return {
+      flex,
+      columns: [
+        { flex: flex.symbol, align: 'left', lines: 2, bars: ['72%', '84%'] },
+        { flex: flex.chg5, align: 'right', lines: 1 },
+        { flex: flex.rank, align: 'right', lines: 1 },
+        { flex: flex.score, align: 'right', lines: 1 },
+        { flex: flex.addition, align: 'right', lines: 2 },
+      ],
+    };
+  }, [width, tableWidth, showLogo]);
+}
+
+const FIT = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.78 };
 
 const ROW_TONE = {
   red: { backgroundColor: '#FEE2E2', borderColor: '#FECACA' },
@@ -78,10 +135,10 @@ function formatPct(val) {
   return `${parsed.negative ? '-' : '+'}${parsed.text}%`;
 }
 
-function formatPcr(val) {
-  if (val == null || val === '' || val === '—') return '—';
+function formatScore(val) {
+  if (val == null || val === '' || val === '—') return '0';
   const num = parseFloat(String(val).replace(/,/g, ''));
-  if (!Number.isFinite(num)) return String(val);
+  if (!Number.isFinite(num)) return '0';
   const rounded = Math.round(num * 100) / 100;
   return String(rounded);
 }
@@ -121,6 +178,7 @@ function HeaderSort({ label, flex, align = 'right', lines = 2, sortKey, getValue
 
 export const MasterReportRow = memo(function MasterReportRow({ data, expiry }) {
   const styles = useFluidStyles(createStyles);
+  const { flex } = useMasterReportColumns();
   const showLogo = useShowReportSymbolLogo();
   if (!data) return null;
 
@@ -131,12 +189,12 @@ export const MasterReportRow = memo(function MasterReportRow({ data, expiry }) {
 
   return (
     <>
-      <View style={[styles.cell, { flex: COL.symbol }]}>
+      <View style={[styles.cell, { flex: flex.symbol }]}>
         <SymbolLink label={`Open ${data.symbol} profile`} onPress={() => openFutureProfile({ symbol: data.symbol, expiry })}>
           <SymbolWithLogo symbol={data.symbol} showLogo={showLogo}>
             <View style={styles.stack}>
-              <Text style={styles.symbol} numberOfLines={1}>{data.symbol || '—'}</Text>
-              <Text style={styles.price} numberOfLines={1}>
+              <Text style={styles.symbol} {...FIT}>{data.symbol || '—'}</Text>
+              <Text style={styles.price} {...FIT}>
                 {formatMoney(data.price)}
                 {changeText ? <Text style={{ color: signedColor(data.price_change) }}>{` (${changeText})`}</Text> : null}
               </Text>
@@ -144,18 +202,18 @@ export const MasterReportRow = memo(function MasterReportRow({ data, expiry }) {
           </SymbolWithLogo>
         </SymbolLink>
       </View>
-      <View style={[styles.cell, styles.cellEnd, { flex: COL.chg5 }]}>
-        <Text style={[styles.value, { color: fiveDayText === '—' ? NEUTRAL : signedColor(data.price_chg_5_day) }]} numberOfLines={1}>{fiveDayText}</Text>
+      <View style={[styles.cell, styles.cellEnd, { flex: flex.chg5 }]}>
+        <Text style={[styles.value, { color: fiveDayText === '—' ? NEUTRAL : signedColor(data.price_chg_5_day) }]} {...FIT}>{fiveDayText}</Text>
       </View>
-      <View style={[styles.cell, styles.cellEnd, styles.stack, { flex: COL.addition }]}>
-        <Text style={[styles.value, { color: callText === '—' ? NEUTRAL : signedColor(data.call_addition) }]} numberOfLines={1}>{callText}</Text>
-        <Text style={[styles.subValue, { color: putText === '—' ? NEUTRAL : signedColor(data.put_addition) }]} numberOfLines={1}>{putText}</Text>
+      <View style={[styles.cell, styles.cellEnd, { flex: flex.rank }]}>
+        <Text style={styles.value} {...FIT}>{data.rank != null && data.rank !== '' ? String(data.rank) : '—'}</Text>
       </View>
-      <View style={[styles.cell, styles.cellEnd, { flex: COL.rank }]}>
-        <Text style={styles.value} numberOfLines={1}>{data.rank != null && data.rank !== '' ? String(data.rank) : '—'}</Text>
+      <View style={[styles.cell, styles.cellEnd, { flex: flex.score }]}>
+        <Text style={styles.value} {...FIT}>{formatScore(data.score)}</Text>
       </View>
-      <View style={[styles.cell, styles.cellEnd, { flex: COL.pcr }]}>
-        <Text style={styles.value} numberOfLines={1}>{formatPcr(data.pcr)}</Text>
+      <View style={[styles.cell, styles.cellEnd, styles.stack, { flex: flex.addition }]}>
+        <Text style={[styles.value, { color: callText === '—' ? NEUTRAL : signedColor(data.call_addition) }]} {...FIT}>{callText}</Text>
+        <Text style={[styles.subValue, { color: putText === '—' ? NEUTRAL : signedColor(data.put_addition) }]} {...FIT}>{putText}</Text>
       </View>
     </>
   );
@@ -163,11 +221,12 @@ export const MasterReportRow = memo(function MasterReportRow({ data, expiry }) {
 
 export function MasterReportHeader({ sort, onSort }) {
   const styles = useFluidStyles(createStyles);
+  const { flex } = useMasterReportColumns();
   return (
     <>
       <HeaderSort
         label="SYMBOL"
-        flex={COL.symbol}
+        flex={flex.symbol}
         align="left"
         sortKey="symbol"
         getValue={(row) => row?.symbol ?? ''}
@@ -177,13 +236,29 @@ export function MasterReportHeader({ sort, onSort }) {
       />
       <HeaderSort
         label={'PR CHG\n5 DAYS'}
-        flex={COL.chg5}
+        flex={flex.chg5}
         sortKey="price_chg_5_day"
         getValue={(row) => sortNumber(row?.price_chg_5_day)}
         sort={sort}
         onSort={onSort}
       />
-      <View style={[styles.addHeader, { flex: COL.addition }]}>
+      <HeaderSort
+        label="RANK"
+        flex={flex.rank}
+        sortKey="rank"
+        getValue={(row) => sortNumber(row?.rank)}
+        sort={sort}
+        onSort={onSort}
+      />
+      <HeaderSort
+        label="SCORE"
+        flex={flex.score}
+        sortKey="score"
+        getValue={(row) => sortNumber(row?.score) ?? 0}
+        sort={sort}
+        onSort={onSort}
+      />
+      <View style={[styles.addHeader, { flex: flex.addition }]}>
         <HeaderSort
           label="CALL ADDITION"
           flex={0}
@@ -205,43 +280,27 @@ export function MasterReportHeader({ sort, onSort }) {
           style={styles.addHeaderCell}
         />
       </View>
-      <HeaderSort
-        label="RANK"
-        flex={COL.rank}
-        sortKey="rank"
-        getValue={(row) => sortNumber(row?.rank)}
-        sort={sort}
-        onSort={onSort}
-      />
-      <HeaderSort
-        label="PCR"
-        flex={COL.pcr}
-        sortKey="pcr"
-        getValue={(row) => sortNumber(row?.pcr)}
-        sort={sort}
-        onSort={onSort}
-      />
     </>
   );
 }
 
 const createStyles = (f) => ({
   pointer: { cursor: 'pointer' },
-  cell: { minWidth: 0, justifyContent: 'center', paddingLeft: f(2, 4), paddingRight: f(2, 4) },
-  cellEnd: { alignItems: 'flex-end', paddingLeft: f(4, 8), paddingRight: 0 },
-  stack: { gap: f(2, 3), minWidth: 0 },
-  symbol: { fontSize: f(12, 15), lineHeight: f(16, 20), fontFamily: 'Inter_600SemiBold', color: '#0F172A' },
-  price: { fontSize: f(10, 12.5), lineHeight: f(13, 16), fontFamily: 'Inter_500Medium', color: '#0F172A' },
-  value: { fontSize: f(11, 14), lineHeight: f(15, 18), fontFamily: 'Inter_600SemiBold', color: '#0F172A', textAlign: 'right' },
-  subValue: { fontSize: f(11, 14), lineHeight: f(15, 18), fontFamily: 'Inter_500Medium', color: '#0F172A', textAlign: 'right' },
-  symbolHeader: { paddingLeft: 0, paddingRight: f(2, 4) },
-  hCell: { flexDirection: 'row', alignItems: 'center', gap: f(2, 4), minWidth: 0, paddingRight: f(2, 4) },
+  cell: { minWidth: 0, justifyContent: 'center', overflow: 'hidden' },
+  cellEnd: { alignItems: 'flex-end' },
+  stack: { gap: f(2, 3), minWidth: 0, alignSelf: 'stretch' },
+  symbol: { width: '100%', fontSize: f(12, 15), lineHeight: f(16, 20), fontFamily: 'Inter_600SemiBold', color: '#0F172A' },
+  price: { width: '100%', fontSize: f(10, 12.5), lineHeight: f(13, 16), fontFamily: 'Inter_500Medium', color: '#0F172A' },
+  value: { width: '100%', fontSize: f(11, 14), lineHeight: f(15, 18), fontFamily: 'Inter_600SemiBold', color: '#0F172A', textAlign: 'right' },
+  subValue: { width: '100%', fontSize: f(11, 14), lineHeight: f(15, 18), fontFamily: 'Inter_500Medium', color: '#0F172A', textAlign: 'right' },
+  symbolHeader: { paddingLeft: 0, paddingRight: 0 },
+  hCell: { flexDirection: 'row', alignItems: 'center', gap: f(2, 4), minWidth: 0, overflow: 'hidden' },
   hLeft: { justifyContent: 'flex-start' },
-  hRight: { justifyContent: 'flex-end', paddingRight: 0 },
+  hRight: { justifyContent: 'flex-end' },
   hLabel: { flexShrink: 1, fontSize: f(9, 11.5), lineHeight: f(12, 15), fontFamily: 'Inter_500Medium', color: '#94A3B8', letterSpacing: 0.2, textTransform: 'uppercase' },
   hLabelRight: { flex: 1, textAlign: 'right' },
   hLabelActive: { color: '#64748B' },
   hArrow: { fontSize: f(8, 11), lineHeight: f(12, 15), color: '#64748B' },
-  addHeader: { minWidth: 0, justifyContent: 'flex-end', gap: f(2, 4) },
+  addHeader: { minWidth: 0, justifyContent: 'flex-end', gap: f(2, 4), overflow: 'hidden' },
   addHeaderCell: { alignSelf: 'stretch', flexGrow: 0 },
 });

@@ -6,10 +6,11 @@ import CommonTable from '@/components/CommonTable';
 import ScreenHeader from '@/components/ScreenHeader';
 import { formatExpiryDate } from '@/components/ExpiryDropdownComponent';
 import {
-  MASTER_REPORT_COLUMNS,
   MasterReportHeader,
   MasterReportRow,
+  MasterReportTableScope,
   masterReportRowStyle,
+  useMasterReportColumns,
 } from '@/components/reports/masterReportTable';
 import { useRegisterRefresh } from '@/context/RefreshContext';
 import { useFluidStyles } from '@/utils/responsive';
@@ -40,7 +41,16 @@ function unwrapReport(res) {
 }
 
 function MasterReportScreen() {
+  return (
+    <MasterReportTableScope>
+      <MasterReportBody />
+    </MasterReportTableScope>
+  );
+}
+
+function MasterReportBody() {
   const styles = useFluidStyles(createStyles);
+  const { columns } = useMasterReportColumns();
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -112,7 +122,7 @@ function MasterReportScreen() {
       <View style={styles.table}>
         <CommonTable
           data={rows}
-          columns={MASTER_REPORT_COLUMNS}
+          columns={columns}
           loading={loading}
           HeaderComponent={MasterReportHeader}
           RowComponent={RowComponent}
