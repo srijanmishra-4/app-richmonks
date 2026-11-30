@@ -31,7 +31,7 @@ function formatOiLakhs(n) {
   const lakhs = Math.round((abs / 100000) * 100) / 100;
   const [i, d] = String(lakhs).split('.');
   const g = i.length > 3 ? `${i.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${i.slice(-3)}` : i;
-  return `${n > 0 ? '+' : '-'}${d != null ? `${g}.${d}` : g}L`;
+  return `${n > 0 ? '+' : '-'}${d != null ? `${g}.${d}` : g} L`;
 }
 
 function metric(val, percent) {

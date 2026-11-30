@@ -109,9 +109,11 @@ function futureRows(profile) {
   const dma100 = profile?.dma_100;
   const rankChg = chgMeta(profile?.rank_chg_20);
   const volChg = pctMeta(profile?.vol_chg);
+  const buyActive = aboveColor(price, buyAbove) != null;
+  const sellActive = belowColor(price, sellBelow) != null;
   return [
-    [{ label: 'Max Pain', value: rupeeText(pain, 2) }, { label: 'Buy Above', value: rupeeText(buyAbove), color: aboveColor(price, buyAbove) }, { label: 'Sell Below', value: rupeeText(sellBelow), color: belowColor(price, sellBelow) }],
-    [{ label: 'Rank. (Δ 20 Days)', value: numText(profile?.rank), hint: rankChg.text, hintColor: rankChg.color }, { label: 'Volume. (Δ %)', value: `${numText(profile?.volume)} L`, hint: volChg.text, hintColor: volChg.color }, { label: 'Price Action', value: textVal(profile?.price_action) }],
+    [{ label: 'Max Pain', value: rupeeText(pain, 2) }, { label: 'Buy Above', value: rupeeText(buyAbove), color: buyActive ? GREEN : null, badge: buyActive }, { label: 'Sell Below', value: rupeeText(sellBelow), color: sellActive ? RED : null, badge: sellActive }],
+    [{ label: 'Rank. (Δ 20 Days)', value: numText(profile?.rank), hint: rankChg.text, hintColor: rankChg.color }, { label: 'Volume. (Δ %)', value: `${numText(profile?.volume)} L`, hint: volChg.text, hintColor: volChg.color }, { label: 'Monthly Action', value: textVal(profile?.price_action) }],
     [{ label: '5 DMA', value: rupeeText(dma5, 2), color: levelColor(price, dma5) }, { label: '20 DMA', value: rupeeText(dma20, 2), color: levelColor(price, dma20) }, { label: '100 DMA', value: rupeeText(dma100, 2), color: levelColor(price, dma100) }],
   ];
 }
@@ -132,6 +134,11 @@ function StockStatisticsGrid({ profile, variant, stats }) {
                 <View style={styles.cell}>
                   <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.1}>{cell.label}</Text>
                   <Text style={[styles.value, { color: cell.color || (cell.value === '-' ? MUTED : TEXT) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.1}>{cell.value}</Text>
+                  {cell.badge ? (
+                    <View style={[styles.badge, { backgroundColor: cell.color === RED ? '#FEE2E2' : '#DCFCE7' }]}>
+                      <Text style={[styles.badgeText, { color: cell.color === RED ? RED : GREEN }]} maxFontSizeMultiplier={1.1}>Active</Text>
+                    </View>
+                  ) : null}
                   {cell.hint != null ? <Text style={[styles.hint, { color: cell.hintColor || MUTED }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.1}>{cell.hint}</Text> : null}
                 </View>
               </View>
@@ -155,4 +162,6 @@ const createStyles = (f) => ({
   label: { textAlign: 'center', fontSize: f(11, 12), lineHeight: f(14, 16), fontFamily: 'Inter_500Medium', color: MUTED },
   value: { marginTop: f(6, 7), textAlign: 'center', fontSize: f(13, 14), lineHeight: f(17, 18), fontFamily: 'Inter_500Medium', color: TEXT },
   hint: { marginTop: f(2, 3), textAlign: 'center', fontSize: f(11, 12), lineHeight: f(14, 16), fontFamily: 'Inter_500Medium', color: MUTED },
+  badge: { marginTop: f(4, 5), borderRadius: 999, paddingHorizontal: f(6, 7), paddingVertical: f(1, 2) },
+  badgeText: { fontSize: f(9, 10), lineHeight: f(12, 13), fontFamily: 'Inter_600SemiBold' },
 });

@@ -26,10 +26,10 @@ function toNum(val) {
 }
 
 function grouped(abs, digits) {
-  const fixed = digits == null ? String(abs) : abs.toFixed(digits);
+  const fixed = digits == null ? abs.toFixed(2).replace(/\.?0+$/, '') : abs.toFixed(digits);
   const [i, d] = fixed.split('.');
   const g = i.length > 3 ? `${i.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${i.slice(-3)}` : i;
-  return d != null ? `${g}.${d}` : g;
+  return d ? `${g}.${d}` : g;
 }
 
 function metric(val, kind) {
@@ -43,7 +43,7 @@ function metric(val, kind) {
   }
   const abs = Math.round(Math.abs(n) * 100) / 100;
   if (abs === 0) return { n: 0, text: kind === 'money' ? '₹0' : '0%' };
-  const body = grouped(abs, 2);
+  const body = grouped(abs, kind === 'money' ? null : 2);
   const sign = n > 0 ? '+' : '-';
   return { n, text: kind === 'money' ? `${sign}₹${body}` : `${sign}${body}%` };
 }

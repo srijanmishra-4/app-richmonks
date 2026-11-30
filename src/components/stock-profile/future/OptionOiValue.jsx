@@ -34,16 +34,16 @@ function formatValue(val) {
   const n = toNum(val);
   if (n == null) return '-';
   const body = moneyBody(n);
-  return n < 0 ? `-₹${body}` : `₹${body}`;
+  return n < 0 ? `-₹${body} L` : `₹${body} L`;
 }
 
 function additionMeta(val) {
   const n = toNum(val);
   if (n == null) return { text: '-', color: MUTED, dir: 0 };
   const body = moneyBody(n);
-  if (n > 0) return { text: `+₹${body}`, color: GREEN, dir: 1 };
-  if (n < 0) return { text: `-₹${body}`, color: RED, dir: -1 };
-  return { text: `₹${body}`, color: MUTED, dir: 0 };
+  if (n > 0) return { text: `+₹${body} L`, color: GREEN, dir: 1 };
+  if (n < 0) return { text: `-₹${body} L`, color: RED, dir: -1 };
+  return { text: `₹${body} L`, color: MUTED, dir: 0 };
 }
 
 function Arrow({ up, color, size }) {
