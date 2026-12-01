@@ -2,21 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { watchlistApi } from '@/utils/api';
 
-// Same expiry buckets the add-watchlist screen sends, so a profile check finds
-// a contract that was saved from there. Weekly contracts stay "Near"/"Next"/"Far"
-// and are distinguished by `type`.
-const EXPIRY_STATE = {
-  near: 'Near',
-  next: 'Next',
-  far: 'Far',
-  weeklyNear: 'Near',
-  weeklyNext: 'Next',
-  weeklyFar: 'Far',
-};
+const EXPIRY_STATES = new Set(['near', 'next', 'far', 'weeklyNear', 'weeklyNext', 'weeklyFar']);
 
 function expiryState(expiry) {
   const key = String(expiry ?? '').trim() || 'near';
-  return EXPIRY_STATE[key] ?? 'Near';
+  return EXPIRY_STATES.has(key) ? key : 'near';
 }
 
 function strikeValue(value) {

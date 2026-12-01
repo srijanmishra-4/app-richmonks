@@ -1,0 +1,92 @@
+
+name: RichMonks Web Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and Deploy Web
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout repository
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 3. Install dependencies
+      - name: Install Dependencies
+        run: npm ci
+
+      # 4. Build Expo Web
+      - name: Build Expo Web
+        run: npm run build:web
+
+      # 5. Verify build output
+      - name: Verify Build
+        run: |
+          if [ ! -f dist/index.html ]; then
+            echo "ERROR: dist/index.html not found!"
+            exit 1
+          fi
+
+          echo "Build successful!"
+          echo "Build size:"
+          du -sh dist/
+
+          echo "Total files:"
+          find dist -type f | wc -l
+
+      # 6. Configure AWS credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      # 7. Verify AWS access
+      - name: Verify AWS Identity
+        run: aws sts get-caller-identity
+
+      # 8. Upload build contents to S3
+      - name: Upload Build to S3
+        run: |
+          aws s3 sync dist/ s3://${{ secrets.S3_BUCKET_NAME }}/ \
+            --cache-control "public, max-age=300" \
+            --no-progress
+
+      # 9. Set index.html cache policy
+      - name: Update HTML Cache Policy
+        run: |
+          aws s3 cp dist/index.html \
+            s3://${{ secrets.S3_BUCKET_NAME }}/index.html \
+            --cache-control "no-cache, no-store, must-revalidate" \
+            --content-type "text/html" \
+            --no-progress
+
+      # 10. Invalidate CloudFront
+      - name: Invalidate CloudFront Cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }} \
+            --paths "/*"
+
+      # 11. Deployment complete
+      - name: Deployment Successful
+        run: |
+          echo "=================================="
+          echo " RichMonks Web Deployment Complete"
+          echo "=================================="
+          echo "S3 Bucket: ${{ secrets.S3_BUCKET_NAME }}"
+          echo "CloudFront invalidation requested."

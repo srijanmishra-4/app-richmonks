@@ -20,7 +20,7 @@ const LOGO_SIZE = 22;
 
 const OPTION_TYPES = [{ value: 'CE', label: 'CE' }, { value: 'PE', label: 'PE' }];
 const WEEKLY_SYMBOLS = new Set(['NIFTY']);
-const EXPIRY_STATE = { near: 'Near', next: 'Next', far: 'Far', weeklyNear: 'Near', weeklyNext: 'Next', weeklyFar: 'Far' };
+const EXPIRY_STATES = new Set(['near', 'next', 'far', 'weeklyNear', 'weeklyNext', 'weeklyFar']);
 const MENU_ITEM_H = 36;
 const MENU_PAD = 4;
 const MENU_MAX_H = MENU_ITEM_H * 7 + MENU_PAD * 2;
@@ -114,7 +114,7 @@ const InstrumentRow = memo(function InstrumentRow({ symbol, kind, info, expanded
   const changeColor = pct > 0 ? GREEN : pct < 0 ? RED : MUTED;
 
   const add = () => {
-    const expiry_state = EXPIRY_STATE[activeExpiry] ?? 'Near';
+    const expiry_state = EXPIRY_STATES.has(activeExpiry) ? activeExpiry : 'near';
     if (!isOptions) { onAdd({ symbol, expiry_state }); return; }
     onAdd({ symbol, expiry_state, option_type: optionType, type: activeExpiry.startsWith('weekly') ? 'weekly' : 'monthly', strike_pr: String(activeStrike) });
   };
