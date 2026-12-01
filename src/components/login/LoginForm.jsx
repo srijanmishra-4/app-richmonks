@@ -3,6 +3,7 @@ import { View, Text, TextInput, Pressable, Platform } from 'react-native';
 import { router } from 'expo-router';
 
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useWebEnterSubmit } from '@/hooks/useWebEnterSubmit';
 import { authApi } from '@/utils/api';
 import { startOtpSession } from '@/utils/otpSession';
 
@@ -55,6 +56,8 @@ export default function LoginForm({ wide = false, onInputFocus, onSnackbar, onLo
     }
   }, [phoneNumber, isSubmitting, onSnackbar, onLoadingChange]);
 
+  useWebEnterSubmit(handleGetOtp);
+
   return (
     <View className="w-full">
       <Text style={{ fontSize: size(wide ? 30 : 26, wide ? 36 : 30), fontFamily: 'Inter_700Bold', color: '#0F172A', letterSpacing: -0.5, marginBottom: 6 }}>
@@ -84,6 +87,8 @@ export default function LoginForm({ wide = false, onInputFocus, onSnackbar, onLo
             onChangeText={handleChangeText}
             onFocus={() => { setIsFocused(true); onInputFocus?.(); }}
             onBlur={() => setIsFocused(false)}
+            onSubmitEditing={handleGetOtp}
+            returnKeyType="done"
             keyboardType="number-pad"
             inputMode="numeric"
             maxLength={10}

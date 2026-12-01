@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useWebEnterSubmit } from '@/hooks/useWebEnterSubmit';
 import LoginForm from '@/components/login/LoginForm';
 import Snackbar, { useSnackbar } from '@/components/Snackbar';
 import { RMLoaderOverlay } from '@/components/RMLoader/RMLoader';
@@ -51,6 +52,8 @@ function WideLoginCard({ onSnackbar, onLoadingChange }) {
     }
   }, [phoneNumber, isSubmitting, onSnackbar, onLoadingChange]);
 
+  useWebEnterSubmit(handleGetOtp);
+
   return (
     <View
       style={{
@@ -89,6 +92,8 @@ function WideLoginCard({ onSnackbar, onLoadingChange }) {
             onChangeText={handleChangeText}
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
+            onSubmitEditing={handleGetOtp}
+            returnKeyType="done"
             keyboardType="number-pad"
             inputMode="numeric"
             maxLength={10}

@@ -4,6 +4,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useWebEnterSubmit } from '@/hooks/useWebEnterSubmit';
 import { useAuth } from '@/context/AuthContext';
 import Snackbar, { useSnackbar } from '@/components/Snackbar';
 import { RMLoaderOverlay } from '@/components/RMLoader/RMLoader';
@@ -129,6 +130,8 @@ function OtpForm({ wide = false, phone, onEditNumber, onSnackbar, onLoadingChang
     }
   }, [otp, isSubmitting, phone, signIn, onSnackbar, onLoadingChange]);
 
+  useWebEnterSubmit(handleSubmit);
+
   const timerLabel = `${String(Math.floor(countdown / 60)).padStart(2, '0')}:${String(countdown % 60).padStart(2, '0')}`;
 
   return (
@@ -169,6 +172,8 @@ function OtpForm({ wide = false, phone, onEditNumber, onSnackbar, onLoadingChang
               value={digit}
               onChangeText={(t) => handleChangeText(t, idx)}
               onKeyPress={(e) => handleKeyPress(e, idx)}
+              onSubmitEditing={handleSubmit}
+              returnKeyType="done"
               onFocus={() => setFocusedIdx(idx)}
               onBlur={() => setFocusedIdx(-1)}
               keyboardType="number-pad"

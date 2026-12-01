@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, Platform, Linking } from 'react-native';
 import { router } from 'expo-router';
 import DobPicker from '@/components/signup/DobPicker';
 
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { useWebEnterSubmit } from '@/hooks/useWebEnterSubmit';
 import { authApi } from '@/utils/api';
 import { startOtpSession } from '@/utils/otpSession';
 
@@ -63,6 +64,8 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const emailInputRef = useRef(null);
+  const phoneInputRef = useRef(null);
 
   const size = (min, max) =>
     wide ? fluid(width, min, max, 768, 1440) : fluid(width, min, max, 320, 480);
@@ -165,6 +168,21 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
     }
   }, [fullName, email, phoneNumber, dob, acceptTerms, isSubmitting, onSnackbar, onLoadingChange]);
 
+  useWebEnterSubmit(handleGetOtp);
+
+  const handleTermsKeyDownCapture = useCallback((event) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      handleGetOtp();
+    } else if (event.key === ' ' || event.key === 'Spacebar') {
+      event.preventDefault();
+      event.stopPropagation();
+      setAcceptTerms((prev) => !prev);
+    }
+  }, [handleGetOtp]);
+
   const fieldGap = size(wide ? 14 : 12, wide ? 18 : 16);
 
   const inputStyle = (field) => ({
@@ -203,6 +221,9 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
             onChangeText={handleFullNameChange}
             onFocus={() => { setFocusedField('fullName'); onInputFocus?.(); }}
             onBlur={() => setFocusedField(null)}
+            returnKeyType={Platform.OS === 'web' ? 'done' : 'next'}
+            blurOnSubmit={Platform.OS === 'web'}
+            onSubmitEditing={Platform.OS === 'web' ? handleGetOtp : () => emailInputRef.current?.focus()}
             autoCorrect={false}
             autoCapitalize="words"
             accessibilityLabel="Full name input"
@@ -217,6 +238,7 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
       <View collapsable={false}>
         <View className="flex-row items-center" style={inputStyle('email')}>
           <TextInput
+            ref={emailInputRef}
             style={textInputStyle}
             placeholder="Enter your email address"
             placeholderTextColor="#94A3B8"
@@ -224,6 +246,9 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
             onChangeText={handleEmailChange}
             onFocus={() => { setFocusedField('email'); onInputFocus?.(); }}
             onBlur={() => setFocusedField(null)}
+            returnKeyType={Platform.OS === 'web' ? 'done' : 'next'}
+            blurOnSubmit={Platform.OS === 'web'}
+            onSubmitEditing={Platform.OS === 'web' ? handleGetOtp : () => phoneInputRef.current?.focus()}
             keyboardType="email-address"
             autoCorrect={false}
             autoCapitalize="none"
@@ -243,6 +268,7 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
             <View style={{ width: 1, height: wide ? 24 : 22, backgroundColor: '#CBD5E1', marginLeft: 10, marginRight: 12 }} />
           </View>
           <TextInput
+            ref={phoneInputRef}
             style={textInputStyle}
             placeholder="Enter your mobile number"
             placeholderTextColor="#94A3B8"
@@ -250,6 +276,8 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
             onChangeText={handlePhoneChange}
             onFocus={() => { setFocusedField('phone'); onInputFocus?.(); }}
             onBlur={() => setFocusedField(null)}
+            returnKeyType="done"
+            onSubmitEditing={handleGetOtp}
             keyboardType="number-pad"
             inputMode="numeric"
             maxLength={10}
@@ -281,7 +309,7 @@ export default function SignupForm({ wide = false, onInputFocus, onSnackbar, onL
       {/* Checkboxes */}
       <View style={{ marginTop: size(wide ? 18 : 14, wide ? 22 : 18) }}>
         {/* Accept Terms */}
-        <Pressable onPress={() => setAcceptTerms((prev) => !prev)} style={{ flexDirection: 'row', alignItems: 'center', ...(Platform.OS === 'web' ? { cursor: 'pointer' } : null) }} accessibilityRole="checkbox" accessibilityState={{ checked: acceptTerms }} id="terms-checkbox">
+        <Pressable onPress={() => setAcceptTerms((prev) => !prev)} onKeyDownCapture={Platform.OS === 'web' ? handleTermsKeyDownCapture : undefined} style={{ flexDirection: 'row', alignItems: 'center', ...(Platform.OS === 'web' ? { cursor: 'pointer' } : null) }} accessibilityRole="checkbox" accessibilityState={{ checked: acceptTerms }} id="terms-checkbox">
           <CheckboxIcon checked={acceptTerms} size={wide ? 20 : 18} />
           <Text style={{ fontSize: size(13, 14), fontFamily: 'Inter_400Regular', color: '#334155', marginLeft: 10 }}>
             Accept{' '}
